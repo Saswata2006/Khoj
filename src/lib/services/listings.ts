@@ -652,8 +652,9 @@ export async function removeOwnedMarketplaceListing(
 ): Promise<MarketplaceListingDTO> {
   const id = listingIdSchema.parse(rawId);
 
-  return prisma.$transaction(
-    async (tx) => {
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
       const existing = await tx.listing.findUnique({
         where: { id },
         select: { id: true, userId: true, type: true, status: true },
@@ -686,6 +687,25 @@ export async function removeOwnedMarketplaceListing(
           select: MARKETPLACE_LISTING_SELECT,
         });
 
+        // Privacy-preserving lifecycle rule: removing a listing revokes every
+        // active request-specific disclosure and erases its ciphertext in the
+        // same serializable transaction as the listing status transition.
+        await tx.contactDisclosure.updateMany({
+          where: {
+            revokedAt: null,
+            request: {
+              listingId: existing.id,
+              status: "ACCEPTED",
+            },
+          },
+          data: {
+            revokedAt: new Date(),
+            encryptedValue: null,
+            encryptionIv: null,
+            encryptionTag: null,
+          },
+        });
+
         return toMarketplaceDTO(archived);
       } catch (error) {
         if (isPrismaNotFoundOrConflict(error)) {
@@ -696,7 +716,22 @@ export async function removeOwnedMarketplaceListing(
         }
         throw error;
       }
-    },
-    { isolationLevel: "Serializable" }
-  );
+      },
+      { isolationLevel: "Serializable" }
+    );
+  } catch (error) {
+    if (isListingServiceError(error)) throw error;
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "P2034"
+    ) {
+      throw new ListingServiceError(
+        "Listing or contact disclosure changed concurrently. Please refresh and try again.",
+        409
+      );
+    }
+    throw error;
+  }
 }

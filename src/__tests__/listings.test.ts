@@ -11,6 +11,9 @@ const mockTx = {
     findUnique: vi.fn(),
     update: vi.fn(),
   },
+  contactDisclosure: {
+    updateMany: vi.fn(),
+  },
 };
 
 vi.mock("@/lib/prisma", () => ({
@@ -616,6 +619,21 @@ describe("PATCH & DELETE /api/listings/[id] + status transitions", () => {
         data: { status: "REMOVED" },
       })
     );
+    expect(mockTx.contactDisclosure.updateMany).toHaveBeenCalledWith({
+      where: {
+        revokedAt: null,
+        request: {
+          listingId: "cm1abc1234567890",
+          status: "ACCEPTED",
+        },
+      },
+      data: {
+        revokedAt: expect.any(Date),
+        encryptedValue: null,
+        encryptionIv: null,
+        encryptionTag: null,
+      },
+    });
   });
 
   it("markMarketplaceListingSold rejects already-SOLD listings with 409 Conflict", async () => {
