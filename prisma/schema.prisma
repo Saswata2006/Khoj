@@ -60,6 +60,12 @@ enum ContactStatus {
   REJECTED
 }
 
+enum ContactChannel {
+  PHONE
+  WHATSAPP
+  EMAIL
+}
+
 enum ReportStatus {
   PENDING
   REVIEWED
@@ -245,8 +251,11 @@ model ContactRequest {
   requesterId String
   requester   User          @relation(fields: [requesterId], references: [id], onDelete: Cascade)
   status      ContactStatus @default(PENDING)
+  decidedAt   DateTime?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
+
+  disclosure ContactDisclosure?
 
   // Prevent duplicate contact requests from the same user for the same listing
   @@unique([listingId, requesterId])
@@ -254,6 +263,26 @@ model ContactRequest {
   @@index([requesterId])
   @@index([status])
   @@map("contact_requests")
+}
+
+/// Request-specific seller contact disclosure created only with explicit consent.
+/// Ciphertext fields are erased when access is revoked; consent metadata remains.
+model ContactDisclosure {
+  id                   String         @id @default(cuid())
+  requestId            String         @unique
+  request              ContactRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  channel              ContactChannel
+  encryptedValue       Bytes?
+  encryptionIv         Bytes?
+  encryptionTag        Bytes?
+  encryptionKeyVersion Int
+  consentedAt          DateTime
+  revokedAt            DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@index([revokedAt])
+  @@map("contact_disclosures")
 }
 
 /// Moderation reports for suspicious, prohibited, or inappropriate listings.

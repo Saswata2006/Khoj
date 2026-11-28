@@ -15,6 +15,10 @@ const mockTx = {
     create: vi.fn(),
     update: vi.fn(),
   },
+  contactDisclosure: {
+    create: vi.fn(),
+    updateMany: vi.fn(),
+  },
 };
 
 vi.mock("@/lib/prisma", () => ({
@@ -32,6 +36,9 @@ vi.mock("@/lib/prisma", () => ({
       findMany: vi.fn(),
       findUnique: vi.fn(),
       count: vi.fn(),
+    },
+    contactDisclosure: {
+      findUnique: vi.fn(),
     },
     rateLimit: {
       findUnique: vi.fn(),
@@ -56,6 +63,9 @@ vi.mock("@/lib/prisma", () => ({
       findMany: vi.fn(),
       findUnique: vi.fn(),
       count: vi.fn(),
+    },
+    contactDisclosure: {
+      findUnique: vi.fn(),
     },
     rateLimit: {
       findUnique: vi.fn(),
@@ -85,13 +95,25 @@ import prisma from "@/lib/prisma";
 import { AuthorizationError, requireUser } from "@/lib/authorization";
 import { getDashboardSummary } from "@/lib/profile";
 import { getContactRequestCounts } from "@/lib/services/contact-requests";
-import { POST as createContactRequestPost } from "@/app/api/listings/[id]/contact-requests/route";
+import {
+  GET as buyerListingRequestGet,
+  POST as createContactRequestPost,
+} from "@/app/api/listings/[id]/contact-requests/route";
 import { GET as incomingRequestsGet } from "@/app/api/contact-requests/incoming/route";
 import { GET as outgoingRequestsGet } from "@/app/api/contact-requests/outgoing/route";
 import {
   GET as singleRequestGet,
   PATCH as singleRequestPatch,
 } from "@/app/api/contact-requests/[id]/route";
+import {
+  DELETE as disclosureDelete,
+  GET as disclosureGet,
+} from "@/app/api/contact-requests/[id]/contact-disclosure/route";
+import { encryptContactDisclosure } from "@/lib/contact-disclosure-crypto";
+
+process.env.CONTACT_DISCLOSURE_KEYS =
+  "1:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+process.env.CONTACT_DISCLOSURE_ACTIVE_KEY_VERSION = "1";
 
 // ---------------------------------------------------------------------------
 // Helpers & Fixtures
@@ -440,6 +462,39 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
     vi.clearAllMocks();
   });
 
+  it("recovers only the authenticated buyer's request for one listing without enumeration", async () => {
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_buyer_1", "buyer@example.com") as never
+    );
+    vi.mocked(prisma.contactRequest.findUnique).mockResolvedValueOnce(
+      makeDbContactRequestRow() as never
+    );
+
+    const response = await buyerListingRequestGet(
+      new Request(
+        "http://localhost:3000/api/listings/cm1listing_123456/contact-requests"
+      ),
+      makeParams("cm1listing_123456")
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(body.contactRequest.id).toBe("creq_1234567890");
+    expect(JSON.stringify(body)).not.toContain("buyer@example.com");
+    expect(prisma.contactRequest.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          listingId_requesterId: {
+            listingId: "cm1listing_123456",
+            requesterId: "usr_buyer_1",
+          },
+        },
+      })
+    );
+    expect(prisma.contactRequest.findMany).not.toHaveBeenCalled();
+  });
+
   it("scopes incoming seller requests and outgoing buyer requests with pagination & status validation", async () => {
     vi.mocked(requireUser).mockResolvedValue(
       makeUser("usr_seller_1", "seller@example.com") as never
@@ -507,7 +562,7 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
       false
     );
     expect(outgoingJson.contactRequests[0].contactDisclosure.status).toBe(
-      "DEFERRED_CONSENT_SCHEMA_REQUIRED"
+      "LEGACY_ACCEPTED_NO_CONSENT"
     );
     expect(prisma.contactRequest.findMany).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -576,7 +631,14 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
       new Request("http://localhost:3000/api/contact-requests/creq_1234567890", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "ACCEPTED" }),
+        body: JSON.stringify({
+          status: "ACCEPTED",
+          disclosure: {
+            channel: "WHATSAPP",
+            value: "+919876543210",
+            consent: true,
+          },
+        }),
       }),
       makeParams("creq_1234567890")
     );
@@ -601,12 +663,24 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
     mockTx.contactRequest.update.mockResolvedValueOnce(
       makeDbContactRequestRow({ status: "ACCEPTED" })
     );
+    mockTx.contactDisclosure.create.mockResolvedValueOnce({
+      channel: "WHATSAPP",
+      consentedAt: new Date("2026-11-28T12:00:00.000Z"),
+      revokedAt: null,
+    });
 
     const sellerAcceptRes = await singleRequestPatch(
       new Request("http://localhost:3000/api/contact-requests/creq_1234567890", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "ACCEPTED" }),
+        body: JSON.stringify({
+          status: "ACCEPTED",
+          disclosure: {
+            channel: "WHATSAPP",
+            value: "+919876543210",
+            consent: true,
+          },
+        }),
       }),
       makeParams("creq_1234567890")
     );
@@ -620,7 +694,7 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
     expect(sellerAcceptRes.status).toBe(200);
     expect(acceptJson.contactRequest.status).toBe("ACCEPTED");
     expect(acceptJson.contactRequest.contactDisclosure.canRevealContact).toBe(
-      false
+      true
     );
     expect(JSON.stringify(acceptJson)).not.toContain("seller.login@example.com");
     expect(mockTx.contactRequest.update).toHaveBeenCalledWith(
@@ -634,7 +708,19 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
             status: "ACTIVE",
           },
         },
-        data: { status: "ACCEPTED" },
+        data: { status: "ACCEPTED", decidedAt: expect.any(Date) },
+      })
+    );
+    expect(mockTx.contactDisclosure.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          requestId: "creq_1234567890",
+          channel: "WHATSAPP",
+          encryptedValue: expect.any(Uint8Array),
+          encryptionIv: expect.any(Uint8Array),
+          encryptionTag: expect.any(Uint8Array),
+          encryptionKeyVersion: 1,
+        }),
       })
     );
 
@@ -682,7 +768,14 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
       new Request("http://localhost:3000/api/contact-requests/creq_1234567890", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "ACCEPTED" }),
+        body: JSON.stringify({
+          status: "ACCEPTED",
+          disclosure: {
+            channel: "PHONE",
+            value: "+919876543210",
+            consent: true,
+          },
+        }),
       }),
       makeParams("creq_1234567890")
     );
@@ -714,6 +807,291 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
       makeParams("cm1_conflict")
     );
     expect(p2025Res.status).toBe(409);
+  });
+
+  it("requires explicit consent and validates channel-specific acceptance values", async () => {
+    vi.mocked(requireUser).mockResolvedValue(
+      makeUser("usr_seller_1", "seller@example.com") as never
+    );
+
+    for (const body of [
+      { status: "ACCEPTED" },
+      {
+        status: "ACCEPTED",
+        disclosure: {
+          channel: "PHONE",
+          value: "9876543210",
+          consent: true,
+        },
+      },
+      {
+        status: "ACCEPTED",
+        disclosure: {
+          channel: "SMS",
+          value: "+919876543210",
+          consent: true,
+        },
+      },
+      {
+        status: "ACCEPTED",
+        disclosure: {
+          channel: "EMAIL",
+          value: "not-an-email",
+          consent: true,
+        },
+      },
+      {
+        status: "REJECTED",
+        disclosure: {
+          channel: "EMAIL",
+          value: "seller@example.com",
+          consent: true,
+        },
+      },
+    ]) {
+      const response = await singleRequestPatch(
+        new Request("http://localhost:3000/api/contact-requests/creq_1234567890", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        makeParams("creq_1234567890")
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(mockTx.contactRequest.update).not.toHaveBeenCalled();
+    expect(mockTx.contactDisclosure.create).not.toHaveBeenCalled();
+  });
+
+  it("fails the mocked acceptance transaction when disclosure creation fails without leaking plaintext", async () => {
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_seller_1", "seller@example.com") as never
+    );
+    mockTx.contactRequest.findUnique.mockResolvedValueOnce({
+      id: "creq_1234567890",
+      status: "PENDING",
+      requesterId: "usr_buyer_1",
+      listing: {
+        id: "cm1listing_123456",
+        userId: "usr_seller_1",
+        type: "SALE",
+        status: "ACTIVE",
+      },
+    });
+    mockTx.contactRequest.update.mockResolvedValueOnce(
+      makeDbContactRequestRow({ status: "ACCEPTED" })
+    );
+    mockTx.contactDisclosure.create.mockRejectedValueOnce(
+      new Error("database failure near +919999999999")
+    );
+
+    const response = await singleRequestPatch(
+      new Request("http://localhost/api/contact-requests/creq_1234567890", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "ACCEPTED",
+          disclosure: {
+            channel: "PHONE",
+            value: "+919999999999",
+            consent: true,
+          },
+        }),
+      }),
+      makeParams("creq_1234567890")
+    );
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(await response.json())).not.toContain("+919999999999");
+    // The mocked transaction cannot prove PostgreSQL rollback; live integration
+    // must verify the preceding request update is rolled back with the insert.
+    expect(mockTx.contactRequest.update).toHaveBeenCalled();
+    expect(mockTx.contactDisclosure.create).toHaveBeenCalled();
+  });
+
+  it("reveals active contact only to participants and never through ordinary DTOs", async () => {
+    const encrypted = encryptContactDisclosure("+919876543210", {
+      requestId: "creq_1234567890",
+      channel: "WHATSAPP",
+      buyerId: "usr_buyer_1",
+      sellerId: "usr_seller_1",
+    });
+    const disclosureRow = {
+      id: "creq_1234567890",
+      requesterId: "usr_buyer_1",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "SOLD" },
+      disclosure: {
+        channel: "WHATSAPP",
+        ...encrypted,
+        consentedAt: new Date("2026-11-28T12:00:00.000Z"),
+        revokedAt: null,
+      },
+    };
+
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_buyer_1", "buyer@example.com") as never
+    );
+    mockAllowedRateLimits();
+    vi.mocked(prisma.contactRequest.findUnique).mockResolvedValueOnce(
+      disclosureRow as never
+    );
+    const buyerResponse = await disclosureGet(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure"),
+      makeParams("creq_1234567890")
+    );
+    const buyerJson = await buyerResponse.json();
+    expect(buyerResponse.status).toBe(200);
+    expect(buyerResponse.headers.get("cache-control")).toContain("no-store");
+    expect(buyerJson.contactDisclosure).toMatchObject({
+      channel: "WHATSAPP",
+      value: "+919876543210",
+      href: "https://wa.me/919876543210",
+    });
+    expect(JSON.stringify(buyerJson)).not.toContain("encryptedValue");
+
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_stranger_9", "stranger@example.com") as never
+    );
+    mockAllowedRateLimits();
+    vi.mocked(prisma.contactRequest.findUnique).mockResolvedValueOnce(
+      disclosureRow as never
+    );
+    const strangerResponse = await disclosureGet(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure"),
+      makeParams("creq_1234567890")
+    );
+    expect(strangerResponse.status).toBe(403);
+  });
+
+  it("keeps legacy accepted requests undisclosed and blocks removed listing disclosure", async () => {
+    vi.mocked(requireUser).mockResolvedValue(
+      makeUser("usr_buyer_1", "buyer@example.com") as never
+    );
+    mockAllowedRateLimits();
+    vi.mocked(prisma.contactRequest.findUnique).mockResolvedValueOnce({
+      id: "creq_1234567890",
+      requesterId: "usr_buyer_1",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "ACTIVE" },
+      disclosure: null,
+    } as never);
+    const legacyResponse = await disclosureGet(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure"),
+      makeParams("creq_1234567890")
+    );
+    expect(legacyResponse.status).toBe(409);
+
+    mockAllowedRateLimits();
+    vi.mocked(prisma.contactRequest.findUnique).mockResolvedValueOnce({
+      id: "creq_1234567890",
+      requesterId: "usr_buyer_1",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "REMOVED" },
+      disclosure: { revokedAt: null },
+    } as never);
+    const removedResponse = await disclosureGet(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure"),
+      makeParams("creq_1234567890")
+    );
+    expect(removedResponse.status).toBe(410);
+  });
+
+  it("revokes idempotently for the seller and erases ciphertext fields", async () => {
+    vi.mocked(requireUser).mockResolvedValue(
+      makeUser("usr_seller_1", "seller@example.com") as never
+    );
+    mockTx.contactRequest.findUnique.mockResolvedValueOnce({
+      id: "creq_1234567890",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "ACTIVE" },
+      disclosure: {
+        id: "disc_1234567890",
+        channel: "EMAIL",
+        consentedAt: new Date("2026-11-28T12:00:00.000Z"),
+        revokedAt: null,
+      },
+    });
+    mockTx.contactDisclosure.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const response = await disclosureDelete(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure", {
+        method: "DELETE",
+      }),
+      makeParams("creq_1234567890")
+    );
+    const json = await response.json();
+    expect(response.status).toBe(200);
+    expect(json.contactDisclosure.status).toBe("REVOKED");
+    expect(mockTx.contactDisclosure.updateMany).toHaveBeenCalledWith({
+      where: { id: "disc_1234567890", revokedAt: null },
+      data: {
+        revokedAt: expect.any(Date),
+        encryptedValue: null,
+        encryptionIv: null,
+        encryptionTag: null,
+      },
+    });
+
+    mockTx.contactRequest.findUnique.mockResolvedValueOnce({
+      id: "creq_1234567890",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "ACTIVE" },
+      disclosure: {
+        id: "disc_1234567890",
+        channel: "EMAIL",
+        consentedAt: new Date("2026-11-28T12:00:00.000Z"),
+        revokedAt: new Date("2026-11-28T13:00:00.000Z"),
+      },
+    });
+    const repeated = await disclosureDelete(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure", {
+        method: "DELETE",
+      }),
+      makeParams("creq_1234567890")
+    );
+    expect(repeated.status).toBe(200);
+    expect(mockTx.contactDisclosure.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects buyer revocation and rate-limits repeated disclosure retrieval", async () => {
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_buyer_1", "buyer@example.com") as never
+    );
+    mockTx.contactRequest.findUnique.mockResolvedValueOnce({
+      id: "creq_1234567890",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "ACTIVE" },
+      disclosure: {
+        id: "disc_1234567890",
+        channel: "PHONE",
+        consentedAt: new Date(),
+        revokedAt: null,
+      },
+    });
+    const forbidden = await disclosureDelete(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure", {
+        method: "DELETE",
+      }),
+      makeParams("creq_1234567890")
+    );
+    expect(forbidden.status).toBe(403);
+    expect(mockTx.contactDisclosure.updateMany).not.toHaveBeenCalled();
+
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_buyer_1", "buyer@example.com") as never
+    );
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([]);
+    vi.mocked(prisma.rateLimit.findUnique).mockResolvedValueOnce({
+      count: 60,
+      windowStart: new Date(),
+      lastAttemptAt: new Date(),
+    } as never);
+    const limited = await disclosureGet(
+      new Request("http://localhost/api/contact-requests/creq_1234567890/contact-disclosure"),
+      makeParams("creq_1234567890")
+    );
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
   it("returns sanitized 500 error on internal DB failures and computes user-scoped dashboard contact counts", async () => {

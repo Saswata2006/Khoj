@@ -28,6 +28,9 @@ export const CONTACT_REQUEST_COOLDOWN_SECONDS = 10;
 /** Maximum buyer-initiated contact requests per hour per IP address. */
 export const CONTACT_REQUEST_IP_MAX_PER_HOUR = 25;
 
+/** Maximum private contact disclosure retrievals per hour per participant. */
+export const CONTACT_DISCLOSURE_ACCESS_MAX_PER_HOUR = 60;
+
 const HOURLY_WINDOW_SECONDS = 60 * 60;
 const MS_PER_SECOND = 1000;
 
@@ -248,6 +251,15 @@ export async function checkContactRequestIpRateLimit(
   return consumeRateLimit(`contact:req:ip:${ip}`, {
     windowSeconds: HOURLY_WINDOW_SECONDS,
     max: CONTACT_REQUEST_IP_MAX_PER_HOUR,
+  });
+}
+
+export async function checkContactDisclosureAccessRateLimit(
+  userId: string
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`contact:disclosure:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CONTACT_DISCLOSURE_ACCESS_MAX_PER_HOUR,
   });
 }
 

@@ -1,13 +1,18 @@
 import Link from "next/link";
-import { LayoutDashboard, Package, Plus, Shield, User } from "lucide-react";
+import { LayoutDashboard, MessageSquare, Package, Plus, Shield, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceNavProps {
-  active: "overview" | "listings" | "profile" | "admin";
+  active: "overview" | "listings" | "contact-requests" | "profile" | "admin";
   isAdmin?: boolean;
+  incomingPendingCount?: number;
 }
 
-export function WorkspaceNav({ active, isAdmin = false }: WorkspaceNavProps) {
+export function WorkspaceNav({
+  active,
+  isAdmin = false,
+  incomingPendingCount = 0,
+}: WorkspaceNavProps) {
   const items = [
     {
       key: "overview" as const,
@@ -20,6 +25,13 @@ export function WorkspaceNav({ active, isAdmin = false }: WorkspaceNavProps) {
       href: "/dashboard/listings",
       label: "My Listings",
       icon: Package,
+    },
+    {
+      key: "contact-requests" as const,
+      href: "/dashboard/contact-requests",
+      label: "Contact Requests",
+      icon: MessageSquare,
+      count: incomingPendingCount,
     },
     {
       key: "profile" as const,
@@ -62,6 +74,11 @@ export function WorkspaceNav({ active, isAdmin = false }: WorkspaceNavProps) {
             >
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{item.label}</span>
+              {"count" in item && (item.count ?? 0) > 0 && (
+                <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/12 px-1.5 font-mono text-[9px] text-[#FBBF24]">
+                  {(item.count ?? 0) > 99 ? "99+" : item.count}
+                </span>
+              )}
             </Link>
           );
         })}

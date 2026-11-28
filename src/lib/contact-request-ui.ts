@@ -3,12 +3,17 @@ import { sanitizeRedirectPath } from "@/lib/auth-ui";
 export type ContactRequestClientStatus = "PENDING" | "ACCEPTED" | "REJECTED";
 
 export interface ContactDisclosureClientDTO {
-  canRevealContact: false;
-  consentRecorded: false;
+  canRevealContact: boolean;
+  consentRecorded: boolean;
   status:
     | "PENDING_SELLER_RESPONSE"
-    | "DEFERRED_CONSENT_SCHEMA_REQUIRED"
+    | "AVAILABLE"
+    | "REVOKED"
+    | "LEGACY_ACCEPTED_NO_CONSENT"
     | "REQUEST_REJECTED";
+  channel: "PHONE" | "WHATSAPP" | "EMAIL" | null;
+  consentedAt: string | null;
+  revokedAt: string | null;
   message: string;
 }
 
@@ -241,31 +246,23 @@ export async function recoverExistingBuyerContactRequest(
   listingId: string
 ): Promise<RecoverContactRequestResult> {
   try {
-    const response = await fetch("/api/contact-requests/outgoing?limit=50", {
-      method: "GET",
-      cache: "no-store",
-    });
+    const response = await fetch(
+      `/api/listings/${encodeURIComponent(listingId)}/contact-requests`,
+      { method: "GET", cache: "no-store" }
+    );
 
     if (!response.ok) {
       return { checked: false, contactRequest: null };
     }
 
-    const payload = (await response.json()) as {
-      contactRequests?: unknown[];
-    };
-
-    if (!Array.isArray(payload.contactRequests)) {
-      return { checked: false, contactRequest: null };
-    }
-
-    const match = payload.contactRequests.find(
-      (item): item is ContactRequestClientDTO =>
-        isValidClientContactRequest(item) && item.listingId === listingId
-    );
+    const payload = (await response.json()) as { contactRequest?: unknown };
+    const match = isValidClientContactRequest(payload.contactRequest)
+      ? payload.contactRequest
+      : null;
 
     return {
       checked: true,
-      contactRequest: match ?? null,
+      contactRequest: match,
     };
   } catch {
     return { checked: false, contactRequest: null };

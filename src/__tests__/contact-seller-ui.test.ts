@@ -73,6 +73,9 @@ function makeClientContactRequest(
       canRevealContact: false,
       consentRecorded: false,
       status: "PENDING_SELLER_RESPONSE",
+      channel: null,
+      consentedAt: null,
+      revokedAt: null,
       message:
         "Contact details stay hidden until the seller accepts and explicit consent sharing is available.",
     },
@@ -220,15 +223,18 @@ describe("Day 5 Phase B: Contact Seller UI & Server Lookup", () => {
           contactDisclosure: {
             canRevealContact: false,
             consentRecorded: false,
-            status: "DEFERRED_CONSENT_SCHEMA_REQUIRED",
+            status: "LEGACY_ACCEPTED_NO_CONSENT",
+            channel: null,
+            consentedAt: null,
+            revokedAt: null,
             message:
-              "Seller accepted this request. Direct email/phone sharing remains disabled until an explicit consent-sharing schema migration is applied.",
+              "Seller accepted this request before explicit contact consent was recorded. No contact information is available.",
           },
         }),
       })
     );
     expect(acceptedHtml).toContain("Request Accepted");
-    expect(acceptedHtml).toContain("direct contact sharing is not yet available");
+    expect(acceptedHtml).toContain("No contact information is available");
     expect(acceptedHtml).not.toContain("@example.com");
 
     const rejectedHtml = renderToStaticMarkup(
@@ -247,6 +253,9 @@ describe("Day 5 Phase B: Contact Seller UI & Server Lookup", () => {
             canRevealContact: false,
             consentRecorded: false,
             status: "REQUEST_REJECTED",
+            channel: null,
+            consentedAt: null,
+            revokedAt: null,
             message: "This contact request was declined by the seller.",
           },
         }),
@@ -255,6 +264,71 @@ describe("Day 5 Phase B: Contact Seller UI & Server Lookup", () => {
     expect(rejectedHtml).toContain("Request Declined");
     expect(rejectedHtml).toContain("declined by the seller");
     expect(rejectedHtml).not.toContain("Request Contact");
+  });
+
+  it("renders active disclosure metadata without automatically fetching or SSR-rendering plaintext", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const html = renderToStaticMarkup(
+      React.createElement(ContactSellerAction, {
+        listingId: "cm1abc1234567890",
+        listingTitle: "Casio Calculator",
+        formattedPrice: "₹850",
+        listingStatus: "SOLD",
+        sellerDisplayName: "Ananya Rao",
+        sellerInitials: "AR",
+        isAuthenticated: true,
+        isOwner: false,
+        initialRequest: makeClientContactRequest({
+          status: "ACCEPTED",
+          contactDisclosure: {
+            canRevealContact: true,
+            consentRecorded: true,
+            status: "AVAILABLE",
+            channel: "WHATSAPP",
+            consentedAt: "2026-11-28T12:30:00.000Z",
+            revokedAt: null,
+            message: "Contact is available after intentional reveal.",
+          },
+        }),
+      })
+    );
+
+    expect(html).toContain("Shared WhatsApp");
+    expect(html).toContain("Reveal Contact");
+    expect(html).not.toContain("+919876543210");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("renders revoked contact access as terminal and does not offer reveal", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(ContactSellerAction, {
+        listingId: "cm1abc1234567890",
+        listingTitle: "Casio Calculator",
+        formattedPrice: "₹850",
+        listingStatus: "ACTIVE",
+        sellerDisplayName: "Ananya Rao",
+        sellerInitials: "AR",
+        isAuthenticated: true,
+        isOwner: false,
+        initialRequest: makeClientContactRequest({
+          status: "ACCEPTED",
+          contactDisclosure: {
+            canRevealContact: false,
+            consentRecorded: true,
+            status: "REVOKED",
+            channel: "PHONE",
+            consentedAt: "2026-11-28T12:30:00.000Z",
+            revokedAt: "2026-11-28T13:00:00.000Z",
+            message:
+              "Future access has been revoked. Previously copied information cannot be remotely erased.",
+          },
+        }),
+      })
+    );
+
+    expect(html).toContain("Future access has been revoked");
+    expect(html).not.toContain("Reveal Contact");
   });
 
   it("submits POST /api/listings/[id]/contact-requests and handles 201, 409, 429, 500, and ambiguous network errors", async () => {
@@ -291,9 +365,9 @@ describe("Day 5 Phase B: Contact Seller UI & Server Lookup", () => {
       )
       // 5. Network failure (ambiguous)
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      // 6. Recovery outgoing lookup finds existing request
+      // 6. Scoped buyer + listing recovery finds existing request
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ contactRequests: [createdDto] }), {
+        new Response(JSON.stringify({ contactRequest: createdDto }), {
           status: 200,
         })
       );
@@ -352,6 +426,11 @@ describe("Day 5 Phase B: Contact Seller UI & Server Lookup", () => {
     );
     expect(recovery.checked).toBe(true);
     expect(recovery.contactRequest?.id).toBe("req_1234567890");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      6,
+      "/api/listings/cm1abc1234567890/contact-requests",
+      expect.objectContaining({ method: "GET", cache: "no-store" })
+    );
 
     expect(formatContactRateLimitMessage(1)).toContain("1 second");
   });

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/authorization";
 import { getDashboardSummary } from "@/lib/profile";
+import { getContactRequestCounts } from "@/lib/services/contact-requests";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
@@ -45,7 +46,10 @@ async function DashboardContent() {
     redirect("/login?redirectTo=/dashboard");
   }
 
-  const summary = await getDashboardSummary(user.id);
+  const [summary, contactRequestCounts] = await Promise.all([
+    getDashboardSummary(user.id),
+    getContactRequestCounts(user.id),
+  ]);
   if (!summary) {
     redirect("/login?redirectTo=/dashboard");
   }
@@ -71,6 +75,7 @@ async function DashboardContent() {
       <main className="flex-1">
         <WorkspaceShell
           active="overview"
+          incomingPendingCount={contactRequestCounts.incomingPending}
           user={{
             name: profile.name,
             email: profile.email,
@@ -327,13 +332,26 @@ async function DashboardContent() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="rounded-xl border border-dashed border-[#27272A] bg-[#18181B]/60 p-5 text-center space-y-1.5">
+                <div className="rounded-xl border border-[#27272A] bg-[#18181B]/60 p-5 text-center space-y-3">
                   <p className="text-sm font-medium text-[#FAFAFA]">
-                    No contact requests
+                    {contactRequestCounts.incomingPending > 0
+                      ? `${contactRequestCounts.incomingPending} awaiting your response`
+                      : "Your contact inbox is up to date"}
                   </p>
                   <p className="text-xs text-[#A1A1AA] leading-relaxed">
-                    Private seller contact threads will surface here once enabled.
+                    {contactRequestCounts.outgoingPending} sent pending ·{" "}
+                    {contactRequestCounts.outgoingAccepted} sent accepted
                   </p>
+                  <Link
+                    href="/dashboard/contact-requests"
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "sm" }),
+                      "inline-flex items-center gap-1.5"
+                    )}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 text-[#10B981]" />
+                    <span>Open Contact Requests</span>
+                  </Link>
                 </div>
               </CardContent>
             </Card>

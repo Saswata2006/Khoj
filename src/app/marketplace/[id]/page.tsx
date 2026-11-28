@@ -156,7 +156,15 @@ async function ListingDetailContent({
         status: existingBuyerRequest.status,
         createdAt: existingBuyerRequest.createdAt.toISOString(),
         updatedAt: existingBuyerRequest.updatedAt.toISOString(),
-        contactDisclosure: existingBuyerRequest.contactDisclosure,
+        contactDisclosure: {
+          ...existingBuyerRequest.contactDisclosure,
+          consentedAt:
+            existingBuyerRequest.contactDisclosure.consentedAt?.toISOString() ??
+            null,
+          revokedAt:
+            existingBuyerRequest.contactDisclosure.revokedAt?.toISOString() ??
+            null,
+        },
       }
     : null;
 

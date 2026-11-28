@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
-  Clock,
   Compass,
   LayoutDashboard,
   MessageSquare,
@@ -17,16 +16,22 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceShellProps {
-  active: "overview" | "listings" | "profile" | "admin";
+  active: "overview" | "listings" | "contact-requests" | "profile" | "admin";
   user: {
     name?: string | null;
     email: string;
     role?: string | null;
   };
+  incomingPendingCount?: number;
   children?: ReactNode;
 }
 
-export function WorkspaceShell({ active, user, children }: WorkspaceShellProps) {
+export function WorkspaceShell({
+  active,
+  user,
+  incomingPendingCount = 0,
+  children,
+}: WorkspaceShellProps) {
   const isAdmin = user.role === "ADMIN";
   const initials = computeUserInitials(user.name, user.email);
   const displayName = user.name?.trim() || "Khoj Member";
@@ -43,6 +48,13 @@ export function WorkspaceShell({ active, user, children }: WorkspaceShellProps) 
       href: "/dashboard/listings",
       label: "My Listings",
       icon: Package,
+    },
+    {
+      key: "contact-requests" as const,
+      href: "/dashboard/contact-requests",
+      label: "Contact Requests",
+      icon: MessageSquare,
+      count: incomingPendingCount,
     },
     {
       key: "profile" as const,
@@ -88,6 +100,11 @@ export function WorkspaceShell({ active, user, children }: WorkspaceShellProps) 
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{item.label}</span>
+                  {"count" in item && (item.count ?? 0) > 0 && (
+                    <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/12 px-1.5 font-mono text-[9px] text-[#FBBF24]">
+                      {(item.count ?? 0) > 99 ? "99+" : item.count}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -158,27 +175,22 @@ export function WorkspaceShell({ active, user, children }: WorkspaceShellProps) 
                         className="h-1.5 w-1.5 rounded-full bg-[#10B981]"
                       />
                     )}
+                    {!isCurrent && "count" in item && (item.count ?? 0) > 0 && (
+                      <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/12 px-1.5 py-0.5 font-mono text-[9px] text-[#FBBF24]">
+                        {(item.count ?? 0) > 99 ? "99+" : item.count}
+                      </span>
+                    )}
                   </Link>
                 );
               })}
             </nav>
           </div>
 
-          {/* Reserved Roadmap Slots (Honest Preview for Day 5 & Day 6) */}
+          {/* Reserved Roadmap Slot */}
           <div className="space-y-1 border-t border-[#27272A] pt-4">
             <p className="px-2.5 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-              Upcoming Modules
+              Upcoming Module
             </p>
-            <div className="flex items-center justify-between rounded-xl px-3 py-2 text-xs text-[#71717A]">
-              <span className="inline-flex items-center gap-2">
-                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Contact Requests</span>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#27272A] bg-[#18181B] px-1.5 py-0.5 font-mono text-[9px]">
-                <Clock className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Soon</span>
-              </span>
-            </div>
             <div className="flex items-center justify-between rounded-xl px-3 py-2 text-xs text-[#71717A]">
               <span className="inline-flex items-center gap-2">
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />

@@ -19,6 +19,7 @@ import {
   submitContactRequest,
   type ContactRequestClientDTO,
 } from "@/lib/contact-request-ui";
+import { ContactDisclosurePanel } from "@/components/contact-requests/ContactDisclosurePanel";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -94,6 +95,12 @@ export function ContactSellerAction({
               {submissionSuccessNote ??
                 contactRequest.contactDisclosure.message}
             </p>
+            <Link
+              href="/dashboard/contact-requests?tab=sent&status=PENDING"
+              className="inline-flex text-xs font-medium text-[#34D399] underline underline-offset-4 hover:text-[#6EE7B7]"
+            >
+              View sent requests
+            </Link>
           </div>
 
           {isSoldOrClosed && (
@@ -119,15 +126,23 @@ export function ContactSellerAction({
               </span>
               <Badge variant="accent">Accepted</Badge>
             </div>
-            <p className="text-xs leading-relaxed text-[#D1FAE5]">
-              The seller accepted your contact request, however direct contact
-              sharing is not yet available.
-            </p>
-            <p className="text-[11px] leading-relaxed text-[#A1A1AA]">
-              Personal login emails and phone numbers remain private until
-              explicit consent-sharing channels are enabled in an upcoming
-              release.
-            </p>
+            <ContactDisclosurePanel
+              key={`${contactRequest.id}:${contactRequest.contactDisclosure.status}:${listingStatus}`}
+              requestId={contactRequest.id}
+              status={contactRequest.contactDisclosure.status}
+              channel={contactRequest.contactDisclosure.channel}
+              consentedAt={contactRequest.contactDisclosure.consentedAt}
+              viewerRole="BUYER"
+              listingStatus={listingStatus}
+              message={contactRequest.contactDisclosure.message}
+              compact
+            />
+            <Link
+              href="/dashboard/contact-requests?tab=sent&status=ACCEPTED"
+              className="inline-flex text-xs font-medium text-[#34D399] underline underline-offset-4 hover:text-[#6EE7B7]"
+            >
+              View sent requests
+            </Link>
           </div>
         </div>
       );
@@ -150,6 +165,12 @@ export function ContactSellerAction({
           <p className="text-xs leading-relaxed text-[#A1A1AA]">
             {contactRequest.contactDisclosure.message}
           </p>
+          <Link
+            href="/dashboard/contact-requests?tab=sent&status=REJECTED"
+            className="inline-flex text-xs font-medium text-[#FBBF24] underline underline-offset-4 hover:text-[#FCD34D]"
+          >
+            View sent requests
+          </Link>
         </div>
       </div>
     );

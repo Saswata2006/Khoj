@@ -7,6 +7,7 @@ import {
   Compass,
   LayoutDashboard,
   Menu,
+  MessageSquare,
   Package,
   Plus,
   Shield,
@@ -224,6 +225,16 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   <Package className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>My Listings</span>
                 </Link>
+                <Link
+                  href="/dashboard/contact-requests"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={navLinkClass(
+                    isRouteActive("/dashboard/contact-requests")
+                  )}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Contact Requests</span>
+                </Link>
                 {isAdmin && (
                   <Link
                     href="/admin"
@@ -322,6 +333,15 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                       <Package className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Manage Listings</span>
                     </Link>
+                    <Link
+                      href="/dashboard/contact-requests"
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-[#1C1C20] hover:text-[#FAFAFA]"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Contact Requests</span>
+                    </Link>
                   </div>
 
                   <div className="border-t border-[#27272A] pt-1.5">
@@ -417,6 +437,16 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   >
                     <Package className="h-4 w-4" aria-hidden="true" />
                     <span>My Listings</span>
+                  </Link>
+                  <Link
+                    href="/dashboard/contact-requests"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={navLinkClass(
+                      isRouteActive("/dashboard/contact-requests")
+                    )}
+                  >
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                    <span>Contact Requests</span>
                   </Link>
                   <Link
                     href="/profile"

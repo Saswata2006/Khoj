@@ -2,6 +2,7 @@ import "server-only";
 import type {
   Category,
   Condition,
+  ContactChannel,
   ContactStatus,
   ListingStatus,
 } from "@prisma/client";
@@ -9,7 +10,12 @@ import prisma from "@/lib/prisma";
 import {
   checkContactRequestIpRateLimit,
   checkContactRequestUserRateLimit,
+  checkContactDisclosureAccessRateLimit,
 } from "@/lib/rate-limit";
+import {
+  decryptContactDisclosure,
+  encryptContactDisclosure,
+} from "@/lib/contact-disclosure-crypto";
 import { listingIdSchema } from "@/lib/validators/listing";
 import {
   contactRequestIdSchema,
@@ -23,12 +29,12 @@ import {
 // ---------------------------------------------------------------------------
 
 export class ContactRequestServiceError extends Error {
-  public readonly status: 400 | 403 | 404 | 409 | 429;
+  public readonly status: 400 | 403 | 404 | 409 | 410 | 429;
   public readonly retryAfterSeconds?: number;
 
   constructor(
     message: string,
-    status: 400 | 403 | 404 | 409 | 429,
+    status: 400 | 403 | 404 | 409 | 410 | 429,
     retryAfterSeconds?: number
   ) {
     super(message);
@@ -66,13 +72,25 @@ export interface ContactRequestListingSummaryDTO {
 }
 
 export interface ContactDisclosureStatus {
-  canRevealContact: false;
-  consentRecorded: false;
+  canRevealContact: boolean;
+  consentRecorded: boolean;
   status:
     | "PENDING_SELLER_RESPONSE"
-    | "DEFERRED_CONSENT_SCHEMA_REQUIRED"
+    | "AVAILABLE"
+    | "REVOKED"
+    | "LEGACY_ACCEPTED_NO_CONSENT"
     | "REQUEST_REJECTED";
+  channel: ContactChannel | null;
+  consentedAt: Date | null;
+  revokedAt: Date | null;
   message: string;
+}
+
+export interface RevealedContactDisclosureDTO {
+  channel: ContactChannel;
+  value: string;
+  href: string;
+  consentedAt: Date;
 }
 
 export interface ContactRequestDTO {
@@ -81,6 +99,7 @@ export interface ContactRequestDTO {
   requesterId: string;
   status: ContactStatus;
   viewerRole: "BUYER" | "SELLER";
+  decidedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   requester: ContactParticipantDTO;
@@ -120,6 +139,7 @@ const CONTACT_REQUEST_SELECT = {
   listingId: true,
   requesterId: true,
   status: true,
+  decidedAt: true,
   createdAt: true,
   updatedAt: true,
   requester: {
@@ -156,6 +176,13 @@ const CONTACT_REQUEST_SELECT = {
       },
     },
   },
+  disclosure: {
+    select: {
+      channel: true,
+      consentedAt: true,
+      revokedAt: true,
+    },
+  },
 } as const;
 
 type SelectedContactRequestRow = {
@@ -163,6 +190,7 @@ type SelectedContactRequestRow = {
   listingId: string;
   requesterId: string;
   status: ContactStatus;
+  decidedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   requester: ContactParticipantDTO;
@@ -179,18 +207,52 @@ type SelectedContactRequestRow = {
     user: ContactParticipantDTO;
     images: Array<{ imageUrl: string }>;
   };
+  disclosure: {
+    channel: ContactChannel;
+    consentedAt: Date;
+    revokedAt: Date | null;
+  } | null;
 };
 
 function buildContactDisclosureStatus(
-  status: ContactStatus
+  status: ContactStatus,
+  listingStatus: ListingStatus,
+  disclosure: SelectedContactRequestRow["disclosure"]
 ): ContactDisclosureStatus {
+  const metadata = {
+    channel: disclosure?.channel ?? null,
+    consentedAt: disclosure?.consentedAt ?? null,
+    revokedAt: disclosure?.revokedAt ?? null,
+  };
+
   if (status === "ACCEPTED") {
+    if (disclosure?.revokedAt || listingStatus === "REMOVED") {
+      return {
+        canRevealContact: false,
+        consentRecorded: Boolean(disclosure),
+        status: "REVOKED",
+        ...metadata,
+        message:
+          "Future access to the shared contact information has been revoked. Previously copied information cannot be remotely erased.",
+      };
+    }
+    if (disclosure) {
+      return {
+        canRevealContact: true,
+        consentRecorded: true,
+        status: "AVAILABLE",
+        ...metadata,
+        message:
+          "The seller explicitly shared a contact channel for this request. Reveal it only when needed.",
+      };
+    }
     return {
       canRevealContact: false,
       consentRecorded: false,
-      status: "DEFERRED_CONSENT_SCHEMA_REQUIRED",
+      status: "LEGACY_ACCEPTED_NO_CONSENT",
+      ...metadata,
       message:
-        "Seller accepted this request. Direct email/phone sharing remains disabled until an explicit consent-sharing schema migration is applied.",
+        "Seller accepted this request before explicit contact consent was recorded. No contact information is available.",
     };
   }
 
@@ -199,6 +261,7 @@ function buildContactDisclosureStatus(
       canRevealContact: false,
       consentRecorded: false,
       status: "REQUEST_REJECTED",
+      ...metadata,
       message: "This contact request was declined by the seller.",
     };
   }
@@ -207,6 +270,7 @@ function buildContactDisclosureStatus(
     canRevealContact: false,
     consentRecorded: false,
     status: "PENDING_SELLER_RESPONSE",
+    ...metadata,
     message:
       "Contact details stay hidden until the seller accepts and explicit consent sharing is available.",
   };
@@ -222,6 +286,7 @@ function toContactRequestDTO(
     requesterId: row.requesterId,
     status: row.status,
     viewerRole,
+    decidedAt: row.decidedAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     requester: {
@@ -244,7 +309,11 @@ function toContactRequestDTO(
       status: row.listing.status,
       primaryImageUrl: row.listing.images[0]?.imageUrl ?? null,
     },
-    contactDisclosure: buildContactDisclosureStatus(row.status),
+    contactDisclosure: buildContactDisclosureStatus(
+      row.status,
+      row.listing.status,
+      row.disclosure
+    ),
   };
 }
 
@@ -562,6 +631,17 @@ export async function decideContactRequest(
           );
         }
 
+        const decidedAt = new Date();
+        const encrypted =
+          parsed.status === "ACCEPTED"
+            ? encryptContactDisclosure(parsed.disclosure.value, {
+                requestId: existing.id,
+                channel: parsed.disclosure.channel,
+                buyerId: existing.requesterId,
+                sellerId,
+              })
+            : null;
+
         const updated = await tx.contactRequest.update({
           where: {
             id: existing.id,
@@ -574,9 +654,33 @@ export async function decideContactRequest(
                 : { status: { not: "REMOVED" } }),
             },
           },
-          data: { status: parsed.status },
+          data: { status: parsed.status, decidedAt },
           select: CONTACT_REQUEST_SELECT,
         });
+
+        if (parsed.status === "ACCEPTED" && encrypted) {
+          const disclosure = await tx.contactDisclosure.create({
+            data: {
+              requestId: existing.id,
+              channel: parsed.disclosure.channel,
+              encryptedValue: Uint8Array.from(encrypted.encryptedValue),
+              encryptionIv: Uint8Array.from(encrypted.encryptionIv),
+              encryptionTag: Uint8Array.from(encrypted.encryptionTag),
+              encryptionKeyVersion: encrypted.encryptionKeyVersion,
+              consentedAt: decidedAt,
+            },
+            select: {
+              channel: true,
+              consentedAt: true,
+              revokedAt: true,
+            },
+          });
+
+          return toContactRequestDTO(
+            { ...updated, disclosure },
+            "SELLER"
+          );
+        }
 
         return toContactRequestDTO(updated, "SELLER");
       },
@@ -588,13 +692,194 @@ export async function decideContactRequest(
     }
 
     const code = getPrismaErrorCode(error);
-    if (code === "P2025" || code === "P2034") {
+    if (code === "P2002" || code === "P2025" || code === "P2034") {
       throw new ContactRequestServiceError(
         "Contact request status or listing availability changed concurrently. Please refresh and try again.",
         409
       );
     }
 
+    throw error;
+  }
+}
+
+function buildContactHref(channel: ContactChannel, value: string): string {
+  if (channel === "PHONE") return `tel:${value}`;
+  if (channel === "WHATSAPP") return `https://wa.me/${value.slice(1)}`;
+  return `mailto:${encodeURIComponent(value)}`;
+}
+
+/**
+ * Reveals plaintext only through the dedicated participant-authorized endpoint.
+ * Ordinary contact-request DTOs never select encrypted payload columns.
+ */
+export async function getActiveContactDisclosure(
+  rawRequestId: string,
+  actorUserId: string
+): Promise<RevealedContactDisclosureDTO> {
+  const id = contactRequestIdSchema.parse(rawRequestId);
+  const rateLimit = await checkContactDisclosureAccessRateLimit(actorUserId);
+  if (!rateLimit.allowed) {
+    throw new ContactRequestServiceError(
+      "Too many contact disclosure access attempts. Please wait before trying again.",
+      429,
+      rateLimit.retryAfterSeconds
+    );
+  }
+
+  const row = await prisma.contactRequest.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      requesterId: true,
+      status: true,
+      listing: {
+        select: { userId: true, type: true, status: true },
+      },
+      disclosure: {
+        select: {
+          channel: true,
+          encryptedValue: true,
+          encryptionIv: true,
+          encryptionTag: true,
+          encryptionKeyVersion: true,
+          consentedAt: true,
+          revokedAt: true,
+        },
+      },
+    },
+  });
+
+  if (!row || row.listing.type !== "SALE") {
+    throw new ContactRequestServiceError("Contact request not found.", 404);
+  }
+  const isSeller = row.listing.userId === actorUserId;
+  const isBuyer = row.requesterId === actorUserId;
+  if (!isSeller && !isBuyer) {
+    throw new ContactRequestServiceError(
+      "You do not have permission to access this contact disclosure.",
+      403
+    );
+  }
+  if (row.status !== "ACCEPTED") {
+    throw new ContactRequestServiceError(
+      "Contact information is available only for accepted requests.",
+      409
+    );
+  }
+  if (row.listing.status === "REMOVED") {
+    throw new ContactRequestServiceError(
+      "Contact access is unavailable because the listing was removed.",
+      410
+    );
+  }
+  if (!row.disclosure) {
+    throw new ContactRequestServiceError(
+      "No explicit contact disclosure was recorded for this accepted request.",
+      409
+    );
+  }
+  if (row.disclosure.revokedAt) {
+    throw new ContactRequestServiceError(
+      "Contact access has been revoked by the seller.",
+      410
+    );
+  }
+
+  const value = decryptContactDisclosure(row.disclosure, {
+    requestId: row.id,
+    channel: row.disclosure.channel,
+    buyerId: row.requesterId,
+    sellerId: row.listing.userId,
+  });
+
+  return {
+    channel: row.disclosure.channel,
+    value,
+    href: buildContactHref(row.disclosure.channel, value),
+    consentedAt: row.disclosure.consentedAt,
+  };
+}
+
+/** Seller-only, terminal, idempotent revocation with ciphertext erasure. */
+export async function revokeContactDisclosure(
+  rawRequestId: string,
+  sellerId: string
+): Promise<ContactDisclosureStatus> {
+  const id = contactRequestIdSchema.parse(rawRequestId);
+
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const row = await tx.contactRequest.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            status: true,
+            listing: { select: { userId: true, type: true, status: true } },
+            disclosure: {
+              select: {
+                id: true,
+                channel: true,
+                consentedAt: true,
+                revokedAt: true,
+              },
+            },
+          },
+        });
+
+        if (!row || row.listing.type !== "SALE") {
+          throw new ContactRequestServiceError("Contact request not found.", 404);
+        }
+        if (row.listing.userId !== sellerId) {
+          throw new ContactRequestServiceError(
+            "Only the listing seller can revoke contact access.",
+            403
+          );
+        }
+        if (row.status !== "ACCEPTED" || !row.disclosure) {
+          throw new ContactRequestServiceError(
+            "No explicit contact disclosure exists for this request.",
+            409
+          );
+        }
+
+        if (!row.disclosure.revokedAt) {
+          const revokedAt = new Date();
+          const result = await tx.contactDisclosure.updateMany({
+            where: { id: row.disclosure.id, revokedAt: null },
+            data: {
+              revokedAt,
+              encryptedValue: null,
+              encryptionIv: null,
+              encryptionTag: null,
+            },
+          });
+          if (result.count === 0) {
+            throw new ContactRequestServiceError(
+              "Contact disclosure changed concurrently. Please refresh and try again.",
+              409
+            );
+          }
+          row.disclosure.revokedAt = revokedAt;
+        }
+
+        return buildContactDisclosureStatus(
+          "ACCEPTED",
+          row.listing.status,
+          row.disclosure
+        );
+      },
+      { isolationLevel: "Serializable" }
+    );
+  } catch (error) {
+    if (isContactRequestServiceError(error)) throw error;
+    if (getPrismaErrorCode(error) === "P2034") {
+      throw new ContactRequestServiceError(
+        "Contact disclosure changed concurrently. Please refresh and try again.",
+        409
+      );
+    }
     throw error;
   }
 }

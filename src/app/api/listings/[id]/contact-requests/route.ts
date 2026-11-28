@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/authorization";
-import { createContactRequest } from "@/lib/services/contact-requests";
+import {
+  createContactRequest,
+  getBuyerContactRequestForListing,
+} from "@/lib/services/contact-requests";
 import {
   extractContactRequestClientIp,
   handleContactRequestRouteError,
@@ -10,6 +13,29 @@ import {
 
 interface RouteContext {
   params: Promise<{ id: string }>;
+}
+
+/**
+ * GET /api/listings/[id]/contact-requests
+ * Narrowly recovers only the authenticated buyer's request for this listing.
+ * It never enumerates unrelated outgoing requests or exposes contact details.
+ */
+export async function GET(_request: Request, context: RouteContext) {
+  try {
+    const user = await requireUser();
+    const { id } = await context.params;
+    const contactRequest = await getBuyerContactRequestForListing(id, user.id);
+
+    return NextResponse.json(
+      { contactRequest },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
+  } catch (error) {
+    return handleContactRequestRouteError(
+      error,
+      "Unable to recover contact request state."
+    );
+  }
 }
 
 /**
