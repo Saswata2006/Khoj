@@ -95,6 +95,15 @@ export function HeroSection() {
                 <span>Sell an Item</span>
               </Link>
               <Link
+                href="/lost-found"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "lg" }),
+                  "h-11 px-5 border-[#F59E0B]/35 text-[#FBBF24] hover:bg-[#F59E0B]/10"
+                )}
+              >
+                <span>Browse Lost &amp; Found</span>
+              </Link>
+              <Link
                 href="/login"
                 className={cn(
                   buttonVariants({ variant: "ghost", size: "lg" }),

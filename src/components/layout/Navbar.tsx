@@ -211,6 +211,17 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   <span>Marketplace</span>
                 </Link>
                 <Link
+                  href="/lost-found"
+                  aria-current={isRouteActive("/lost-found") ? "page" : undefined}
+                  className={navLinkClass(isRouteActive("/lost-found"))}
+                >
+                  <Compass
+                    className="h-3.5 w-3.5 text-[#FBBF24]"
+                    aria-hidden="true"
+                  />
+                  <span>Lost &amp; Found</span>
+                </Link>
+                <Link
                   href="/dashboard"
                   aria-current={isRouteActive("/dashboard") ? "page" : undefined}
                   className={navLinkClass(isRouteActive("/dashboard"))}
@@ -358,6 +369,15 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                       <span>Manage Listings</span>
                     </Link>
                     <Link
+                      href="/dashboard/lost-found"
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-[#1C1C20] hover:text-[#FAFAFA]"
+                    >
+                      <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>My Lost &amp; Found</span>
+                    </Link>
+                    <Link
                       href="/dashboard/contact-requests"
                       role="menuitem"
                       onClick={() => setAccountMenuOpen(false)}
@@ -450,6 +470,14 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                 <span>Marketplace</span>
               </Link>
               <Link
+                href="/lost-found"
+                onClick={() => setMobileMenuOpen(false)}
+                className={navLinkClass(isRouteActive("/lost-found"))}
+              >
+                <Compass className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
+                <span>Lost &amp; Found</span>
+              </Link>
+              <Link
                 href="/marketplace/create"
                 onClick={() => setMobileMenuOpen(false)}
                 className={navLinkClass(isRouteActive("/marketplace/create"))}
@@ -475,6 +503,16 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   >
                     <Package className="h-4 w-4" aria-hidden="true" />
                     <span>My Listings</span>
+                  </Link>
+                  <Link
+                    href="/dashboard/lost-found"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={navLinkClass(
+                      isRouteActive("/dashboard/lost-found")
+                    )}
+                  >
+                    <Compass className="h-4 w-4" aria-hidden="true" />
+                    <span>My Lost &amp; Found</span>
                   </Link>
                   <Link
                     href="/dashboard/contact-requests"
@@ -517,14 +555,12 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                 </>
               ) : (
                 <Link
-                  href="/#lost-and-found"
+                  href="/lost-found/create"
                   onClick={() => setMobileMenuOpen(false)}
                   className={navLinkClass(false)}
                 >
-                  <span>Lost &amp; Found</span>
-                  <span className="ml-auto rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2 py-0.5 text-[10px] font-medium text-[#FBBF24]">
-                    Soon
-                  </span>
+                  <Plus className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
+                  <span>Report Lost / Found</span>
                 </Link>
               )}
             </div>

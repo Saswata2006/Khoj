@@ -834,8 +834,9 @@ describe("Marketplace navigation integration", () => {
     expect(featuresHtml).toContain("Live Now");
     expect(featuresHtml).toContain('href="/marketplace"');
     expect(featuresHtml).toContain('href="/marketplace/create"');
-    // Lost & Found stays Coming Soon
-    expect(featuresHtml).toContain("Coming Soon");
+    // Lost & Found is now active on Day 6 Phase B
+    expect(featuresHtml).toContain('href="/lost-found"');
+    expect(featuresHtml).toContain('href="/lost-found/create"');
 
     const howHtml = renderToStaticMarkup(
       React.createElement(HowItWorksSection)

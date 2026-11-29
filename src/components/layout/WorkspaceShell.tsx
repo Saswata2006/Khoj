@@ -20,6 +20,7 @@ export interface WorkspaceShellProps {
   active:
     | "overview"
     | "listings"
+    | "lost-found"
     | "contact-requests"
     | "notifications"
     | "profile"
@@ -55,6 +56,12 @@ export function WorkspaceShell({
       href: "/dashboard/listings",
       label: "My Listings",
       icon: Package,
+    },
+    {
+      key: "lost-found" as const,
+      href: "/dashboard/lost-found",
+      label: "My Lost & Found",
+      icon: Compass,
     },
     {
       key: "contact-requests" as const,
@@ -207,11 +214,11 @@ export function WorkspaceShell({
             <div className="flex items-center justify-between rounded-xl px-3 py-2 text-xs text-[#71717A]">
               <span className="inline-flex items-center gap-2">
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Lost &amp; Found</span>
+                <span>Ownership Claims</span>
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-[#27272A] bg-[#18181B] px-1.5 py-0.5 font-mono text-[9px]">
                 <Compass className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Next</span>
+                <span>Phase C</span>
               </span>
             </div>
           </div>

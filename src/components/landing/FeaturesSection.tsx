@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   Camera,
   CheckCircle2,
-  Clock,
   EyeOff,
   KeyRound,
   Search,
@@ -181,29 +180,43 @@ export function FeaturesSection() {
             </p>
           </div>
 
-          {/* Tile 5 (4 cols): Lost & Found Upcoming Module */}
+          {/* Tile 5 (4 cols): Lost & Found Live Module */}
           <div
             id="lost-and-found"
-            className="lg:col-span-4 rounded-2xl border border-[#27272A] bg-[#111113] p-6 surface-specular transition-colors hover:border-[#3F3F46]"
+            className="lg:col-span-4 flex flex-col justify-between rounded-2xl border border-[#27272A] bg-[#111113] p-6 surface-specular transition-colors hover:border-[#3F3F46]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/12 text-[#FBBF24]">
-                <Search className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <Badge variant="warning" className="gap-1">
-                <Clock className="h-3 w-3" aria-hidden="true" />
-                <span>Coming Soon</span>
-              </Badge>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/12 text-[#FBBF24]">
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <Badge variant="warning">Live Now</Badge>
+              </div>
+
+              <h3 className="mt-4 font-heading text-base font-semibold text-[#FAFAFA]">
+                Lost &amp; Found Recovery
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
+                Post misplaced or found belongings with landmarks and sanitized
+                photos, while keeping private ownership proof reserved for
+                Phase C claims.
+              </p>
             </div>
 
-            <h3 className="mt-4 font-heading text-base font-semibold text-[#FAFAFA]">
-              Lost &amp; Found Recovery
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
-              Structured lost &amp; found reporting with private ownership claim
-              workflows and owner handover review is planned for the upcoming
-              release.
-            </p>
+            <div className="mt-5 flex flex-wrap gap-2 border-t border-[#27272A] pt-4">
+              <Link
+                href="/lost-found"
+                className={buttonVariants({ variant: "outline", size: "xs" })}
+              >
+                Browse Lost &amp; Found
+              </Link>
+              <Link
+                href="/lost-found/create"
+                className={buttonVariants({ variant: "accent", size: "xs" })}
+              >
+                Report Item
+              </Link>
+            </div>
           </div>
         </div>
       </div>

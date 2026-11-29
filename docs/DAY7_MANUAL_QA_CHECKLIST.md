@@ -52,6 +52,28 @@ Run this checklist exclusively against a disposable Neon development branch, tes
 
 ---
 
-## 6. Accessibility & Responsive Polish
+## 6. Lost & Found (Day 6 Phases A & B Live QA)
+
+1. Browse `/lost-found` anonymously; test All/Lost/Found tabs, keyword search, category, location, Active/Resolved switch, sorting, mobile filter Sheet, and Back/Forward URL sync. Confirm zero prices, contact actions, or `REMOVED`/`SALE` posts appear.
+2. Open `/lost-found/create?type=FOUND` while logged out; confirm safe redirect back after OTP sign-in. Create `LOST` and `FOUND` posts with optional condition, upload photos, confirm EXIF stripping & `khoj/development/listings/<postId>` storage, and verify partial image upload failure draft recovery (`sessionStorage`).
+3. Verify `/api/lost-found/[id]/images` rejects `SALE` listings (`404`), `RESOLVED`/`REMOVED` posts (`409`), >3 MiB files (`413`), and non-owners (`403`). Verify deleting a photo removes the DB row and remote Cloudinary asset.
+4. Open `/lost-found/[id]` for `ACTIVE LOST`, `ACTIVE FOUND`, `RESOLVED`, and `REMOVED`: confirm reporter email never renders, Phase C claim/response placeholders display cleanly without submitting unimplemented claims, and `REMOVED` returns 404.
+5. Open `/lost-found/[id]/edit` as non-owner (`Permission denied`) and on `RESOLVED` (`locked`); confirm post `type` cannot be modified.
+6. In `/dashboard/lost-found`, mark a post `RESOLVED` and remove another post via confirmation dialogs; verify `/dashboard` shows separated Marketplace vs. Lost & Found counts.
+
+---
+
+## 7. Ownership Claims (Day 6 Phase C Live QA)
+
+1. Confirm unauthenticated `GET`/`POST /api/lost-found/[id]/claims`, `/api/claims/incoming`, `/api/claims/outgoing`, and `GET`/`PATCH /api/claims/[id]` all return `401` with `Cache-Control: no-store`.
+2. As Claimant A on Finder B's `ACTIVE FOUND` post, test proof bounds (`<20` and `>2000` chars rejected `400`), valid claim creation (`201`), duplicate claim rejection (`409`), self-claim rejection (`400`), `LOST`/`SALE` listing rejection (`404`), and `429` rate limits (`Retry-After`).
+3. Verify `Claim.proof` never appears in public `/lost-found` HTML/RSC payloads, `/api/lost-found/**`, `/api/notifications`, or third-party `GET /api/claims/[id]` requests (`403`).
+4. As Claimant A and Claimant C, submit pending claims on the same `ACTIVE FOUND` post. As Finder B, approve Claimant A's claim: confirm Claimant A transitions to `APPROVED`, Claimant C atomically transitions to `REJECTED`, the post remains `ACTIVE` (not auto-`RESOLVED`), and new claims from Claimant D reject (`409`).
+5. Run concurrent database `Serializable` approval races (approving Claimant A and Claimant C simultaneously) and verify one succeeds while the other receives `409` without allowing two `APPROVED` claims.
+6. Confirm resolving or removing the `FOUND` post blocks decisions on any remaining historical pending claims (`409`) and verify `getClaimCounts` excludes closed posts from `incomingPending`.
+
+---
+
+## 8. Accessibility & Responsive Polish
 
 - Test keyboard-only tabbing, visible focus rings, `prefers-reduced-motion`, mobile drawer & sheet controls across `375px`, `768px`, and `1440px` viewports, and zero console/hydration warnings.
