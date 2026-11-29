@@ -845,7 +845,12 @@ export async function revokeContactDisclosure(
         }
 
         if (!row.disclosure.revokedAt) {
-          const revokedAt = new Date();
+          const now = new Date();
+          const revokedAt =
+            row.disclosure.consentedAt instanceof Date &&
+            now < row.disclosure.consentedAt
+              ? row.disclosure.consentedAt
+              : now;
           const result = await tx.contactDisclosure.updateMany({
             where: { id: row.disclosure.id, revokedAt: null },
             data: {

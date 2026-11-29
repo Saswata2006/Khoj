@@ -12,9 +12,9 @@ flowchart TD
     Day1["Day 1: Foundation & DB (Completed)"]
     Day2["Day 2: Better Auth OTP, Dashboard & Profile (Completed)"]
     Day3["Day 3: Marketplace CRUD, Cloudinary & UI (Implemented; Live Tests Deferred)"]
-    Day4["Day 4: Advanced Search, Filters, Optimization & CI (Implemented; Index Approval & Live Tests Pending)"]
-    Day5["Day 5: Private Buyer-Seller Contact Requests (Next)"]
-    Day6["Day 6: Lost & Found & Ownership Claims (Planned)"]
+    Day4["Day 4: Advanced Search, Filters, Optimization & CI (Implemented; Index Approval Pending)"]
+    Day5["Day 5: Contact Requests, Encrypted Disclosures, Dark V2 UI & Notifications (Implemented; Live QA Deferred)"]
+    Day6["Day 6: Lost & Found & Ownership Claims (Next)"]
     Day7["Day 7: Admin Moderation, Live Testing & Deployment (Planned)"]
 
     Day1 --> Day2
@@ -64,18 +64,21 @@ flowchart TD
 
 ---
 
-### Day 5: Private Buyer-Seller Contact Requests (PLANNED)
-- [ ] `ContactRequest` submission workflow from `/marketplace/[id]` for authenticated buyers (`ACTIVE` `SALE` listings).
-- [ ] Seller inbox & consent controls (`ACCEPTED` / `REJECTED`) with notification and privacy boundaries.
+### Day 5: Private Contact Requests, Consented Disclosures & Notifications (IMPLEMENTED — Live QA & Production KMS Deferred)
+- [x] **Phase A & B — Contact Request Backend & Listing CTA:** Scoped buyer initiation (`ACTIVE` `SALE` listings), PostgreSQL IP/user rate limits, duplicate blocking, and safe login return-URL handling.
+- [x] **Premium Dark V2 Redesign:** Elevated visual design system (`docs/DESIGN_SYSTEM.md`), `WorkspaceShell`, and responsive components across all routes.
+- [x] **Phase C & D1–D4 — Dashboard, AES-256-GCM Disclosure & Revocation:** Incoming/Sent dashboard, explicit seller consent dialog, versioned AES-256-GCM encryption with AAD participant binding, `no-store` intentional reveal into component memory, terminal revocation with ciphertext erasure, atomic listing-removal disclosure cleanup, and migration `20261128210000_add_contact_disclosures` applied to disposable Neon branch `dev-phase-d4-disclosures`.
+- [x] **Phase E1–E3 — Derived Notifications, Security Audit & Closure:** Pending-incoming `NotificationBell`, `/dashboard/notifications` activity feed, account-switch state isolation, monotonic revocation timestamp clamping, and 269 mocked automated tests across 21 files.
+- [ ] Complete KMS provisioning, production `contact_disclosures` migration, and consolidated browser/PostgreSQL QA (`docs/DAY7_MANUAL_QA_CHECKLIST.md`).
 
 ---
 
-### Day 6: Lost & Found & Ownership Claims (PLANNED)
-- [ ] Dedicated `LOST` and `FOUND` listing creation and discovery flows (null price invariant, isolated from `SALE` marketplace feeds).
-- [ ] Ownership claim submission workflow (`Claim` model) and finder verification actions (`APPROVED` / `REJECTED`).
+### Day 6: Lost & Found & Ownership Claims (NEXT — Preparation Handoff Complete)
+- [ ] Dedicated `LOST` and `FOUND` listing creation and discovery flows (`price: null` invariant, isolated from `SALE` marketplace feeds; see `docs/DAY6_LOST_FOUND_HANDOFF.md`).
+- [ ] Ownership claim submission workflow (`Claim` model), finder verification (`APPROVED` / `REJECTED`), listing `RESOLVED` transition, and Day 6 claim notification integration.
 
 ---
 
 ### Day 7: Admin Moderation, Live Testing & Deployment (PLANNED)
 - [ ] Community listing reporting (`Report` model) and `/admin` moderation queue to review, dismiss, or remove flagged listings.
-- [ ] Complete live Neon DB, Gmail SMTP, Cloudinary, browser E2E verification, and Vercel production deployment.
+- [ ] Execute `docs/DAY7_MANUAL_QA_CHECKLIST.md` (Neon DB, Gmail SMTP, Cloudinary, two-account disclosure & race tests, performance benchmarks) and complete Vercel production deployment.

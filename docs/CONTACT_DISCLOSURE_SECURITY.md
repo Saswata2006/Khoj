@@ -2,7 +2,9 @@
 
 ## Scope and Status
 
-Day 5 Phases D2–D3 implement the local backend and frontend for request-specific, seller-consented contact disclosure. The additive migration has not been applied to Neon. Production activation remains blocked until managed key storage, rotation, recovery, live database verification, and two-account browser verification are approved.
+Day 5 Phases A–E3 implement the complete local backend and frontend for privacy-first contact requests, seller-consented AES-256-GCM contact disclosure, revocation, and derived in-app notifications.
+
+Migration `prisma/migrations/20261128210000_add_contact_disclosures/migration.sql` has been applied and verified on the isolated disposable Neon testing branch (`dev-phase-d4-disclosures`). Production database activation remains blocked until managed key storage, rotation, recovery, live PostgreSQL concurrency/rollback verification, and two-account browser QA are completed.
 
 ## Schema and Migration
 
@@ -121,11 +123,21 @@ The active database retains consent/revocation metadata for request audit and er
 
 ## Migration and Rollback Precautions
 
-Apply only after snapshotting a disposable Neon development branch. Use the unpooled `DIRECT_URL`, review SQL, inspect existing terminal rows, and run live constraint/concurrency tests. Do not backfill legacy consent or `decidedAt`.
+Apply only after snapshotting a PostgreSQL/Neon branch. Use the unpooled `DIRECT_URL`, review SQL, inspect existing terminal rows, and run live constraint/concurrency tests. Do not backfill legacy consent or `decidedAt`.
 
-Deploy migration before the new application. Old application versions ignore the additive table and nullable column, but may still create accepted rows without disclosure during the staging window; minimize that interval.
+### Safe Production Migration Order
 
-Application rollback is safe because old code ignores new fields. Database rollback is destructive: dropping `contact_disclosures` loses encrypted payloads and consent/revocation history. Prefer a forward fix once real disclosures exist. Never destroy a key while retained rows or backups depend on it.
+1. Provision and verify production keys in an approved managed KMS or secrets manager (`CONTACT_DISCLOSURE_KEYS`, `CONTACT_DISCLOSURE_ACTIVE_KEY_VERSION`).
+2. Take a verified database snapshot / point-in-time backup prior to schema mutation.
+3. Run `npx prisma migrate deploy` using unpooled `DIRECT_URL` **before** rolling out the new application revision (so the new table and nullable `decidedAt` exist first).
+4. Verify `/api/health` and run a smoke check on encrypted disclosure read/write behavior in staging.
+5. Roll out the new application build. During any brief dual-version staging window, old app instances ignore `contact_disclosures` and `decidedAt` (though they could accept legacy requests without disclosures, so keep the rollout window short).
+6. Run the live concurrency, revocation, and clock-skew tests documented below.
+
+### Clock-Skew & Rollback Notes
+
+- **Monotonic Revocation Timestamps:** PostgreSQL enforces `CHECK ("revokedAt" IS NULL OR "revokedAt" >= "consentedAt")`. `revokeContactDisclosure()` in `src/lib/services/contact-requests.ts` clamps `revokedAt` monotonically (`max(now, consentedAt)`), whereas bulk listing-removal revocation in `src/lib/services/listings.ts` still supplies `new Date()`. Keep server clocks NTP-synchronized and verify multi-instance behavior (or consider SQL `GREATEST(NOW(), "consentedAt")`) before production activation.
+- **Application Rollback vs. Database Rollback:** Rolling back application code is non-destructive because older revisions ignore the additive table and nullable column. Dropping `contact_disclosures` destroys encrypted payloads and consent/revocation audit history; prefer forward fixes once live disclosures exist, and never destroy key versions still needed by retained rows or backups.
 
 ## Required Live Integration Tests
 
@@ -161,8 +173,8 @@ Automated tests mock Prisma concurrency boundaries; they do not prove PostgreSQL
 - Sellers see channel, consent time, active status, optional reveal, and a permanent revocation dialog. Confirmed revocation clears plaintext, refreshes server state, and explains both active ciphertext erasure and the impossibility of remotely erasing previously copied data.
 - The UI renders PENDING, REQUEST_REJECTED, AVAILABLE, REVOKED, and LEGACY_ACCEPTED_NO_CONSENT using the backend DTO states. SOLD listings retain existing active disclosure access; REMOVED listings never offer reveal.
 
-Automated component tests use SSR and mocked fetches. They verify the absence of plaintext and automatic reveal calls in initial output, but do not constitute live browser, focus-management, clipboard, or external-link testing.
-The complete local automated suite passes 259 tests across 20 test files.
+Automated component and backend tests use SSR and mocked Prisma/fetch boundaries. They verify the absence of plaintext and automatic reveal calls in initial output, plus deterministic clock-skew clamping and crypto tampering rejection, but do not constitute live browser, PostgreSQL locking, focus-management, clipboard, or external-link testing.
+The complete local automated suite passes 269 tests across 21 test files (re-verify exact test counts per CI output).
 
 ## Manual Two-Account Test Checklist
 

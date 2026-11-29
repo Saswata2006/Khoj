@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
+  Bell,
   ChevronDown,
   Compass,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import { computeUserInitials } from "@/lib/auth-ui";
 import { MAIN_NAV_ITEMS } from "@/constants/navigation";
 import { siteConfig } from "@/config/site";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +53,7 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
   const [user, setUser] = useState<NavbarUser | null>(initialUser);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -254,28 +257,49 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
             )}
           </nav>
 
-          {/* Desktop Actions */}
-          <div className="hidden md:flex items-center gap-2.5">
-            <Link
-              href="/marketplace/create"
-              className={cn(
-                buttonVariants({
-                  variant: user ? "accent" : "outline",
-                  size: "sm",
-                }),
-                "inline-flex items-center gap-1.5"
-              )}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sell</span>
-            </Link>
+          {/* Authenticated Bell + Desktop & Mobile Actions */}
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            {user && (
+              <NotificationBell
+                key={user.id}
+                userId={user.id}
+                open={notificationsOpen}
+                onOpenChange={(nextOpen) => {
+                  setNotificationsOpen(nextOpen);
+                  if (nextOpen) {
+                    setAccountMenuOpen(false);
+                    setMobileMenuOpen(false);
+                  }
+                }}
+              />
+            )}
 
-            {user ? (
-              <div ref={dropdownRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setAccountMenuOpen((prev) => !prev)}
-                  aria-haspopup="menu"
+            {/* Desktop Actions */}
+            <div className="hidden md:flex items-center gap-2.5">
+              <Link
+                href="/marketplace/create"
+                className={cn(
+                  buttonVariants({
+                    variant: user ? "accent" : "outline",
+                    size: "sm",
+                  }),
+                  "inline-flex items-center gap-1.5"
+                )}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Sell</span>
+              </Link>
+
+              {user ? (
+                <div ref={dropdownRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !accountMenuOpen;
+                      setAccountMenuOpen(next);
+                      if (next) setNotificationsOpen(false);
+                    }}
+                    aria-haspopup="menu"
                   aria-expanded={accountMenuOpen}
                   aria-controls="navbar-account-menu"
                   className="inline-flex items-center gap-2 rounded-xl border border-[#27272A] bg-[#141418] py-1 pl-1 pr-2.5 text-xs font-medium text-[#FAFAFA] transition-colors hover:border-[#3F3F46] hover:bg-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
@@ -342,6 +366,15 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                       <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Contact Requests</span>
                     </Link>
+                    <Link
+                      href="/dashboard/notifications"
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-[#1C1C20] hover:text-[#FAFAFA]"
+                    >
+                      <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Notifications</span>
+                    </Link>
                   </div>
 
                   <div className="border-t border-[#27272A] pt-1.5">
@@ -365,34 +398,39 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                 Sign In
               </Link>
             )}
-          </div>
+            </div>
 
-          {/* Mobile Trigger Controls */}
-          <div className="flex md:hidden items-center gap-2">
-            <Link
-              href="/marketplace/create"
-              aria-label="Sell an item"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "icon-sm" }),
-                "border-[#27272A] text-[#34D399]"
-              )}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-nav-drawer"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#27272A] bg-[#141418] text-[#FAFAFA] transition-colors hover:bg-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
-            >
-              {mobileMenuOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Menu className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
+            {/* Mobile Trigger Controls */}
+            <div className="flex md:hidden items-center gap-2">
+              <Link
+                href="/marketplace/create"
+                aria-label="Sell an item"
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "icon-sm" }),
+                  "border-[#27272A] text-[#34D399]"
+                )}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !mobileMenuOpen;
+                  setMobileMenuOpen(next);
+                  if (next) setNotificationsOpen(false);
+                }}
+                aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-nav-drawer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#27272A] bg-[#141418] text-[#FAFAFA] transition-colors hover:bg-[#18181B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
+              >
+                {mobileMenuOpen ? (
+                  <X className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -447,6 +485,16 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   >
                     <MessageSquare className="h-4 w-4" aria-hidden="true" />
                     <span>Contact Requests</span>
+                  </Link>
+                  <Link
+                    href="/dashboard/notifications"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={navLinkClass(
+                      isRouteActive("/dashboard/notifications")
+                    )}
+                  >
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                    <span>Notifications</span>
                   </Link>
                   <Link
                     href="/profile"

@@ -1,9 +1,23 @@
 import Link from "next/link";
-import { LayoutDashboard, MessageSquare, Package, Plus, Shield, User } from "lucide-react";
+import {
+  Bell,
+  LayoutDashboard,
+  MessageSquare,
+  Package,
+  Plus,
+  Shield,
+  User,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceNavProps {
-  active: "overview" | "listings" | "contact-requests" | "profile" | "admin";
+  active:
+    | "overview"
+    | "listings"
+    | "contact-requests"
+    | "notifications"
+    | "profile"
+    | "admin";
   isAdmin?: boolean;
   incomingPendingCount?: number;
 }
@@ -32,6 +46,12 @@ export function WorkspaceNav({
       label: "Contact Requests",
       icon: MessageSquare,
       count: incomingPendingCount,
+    },
+    {
+      key: "notifications" as const,
+      href: "/dashboard/notifications",
+      label: "Notifications",
+      icon: Bell,
     },
     {
       key: "profile" as const,

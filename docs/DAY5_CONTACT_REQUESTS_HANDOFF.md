@@ -231,4 +231,25 @@ Phase C intentionally does not change the database or reveal direct contact chan
 - Existing backend tests continue to cover participant authorization, third-party denial, buyer revocation denial, atomic acceptance/revocation, persistent reveal rate limits, removed listings, and legacy accepted records.
 - The complete local suite now passes 259 tests across 20 test files.
 - Automated SSR and mocked-fetch coverage is not live browser proof. The complete two-account keyboard, focus, clipboard, external-link, lifecycle, and response-race checklist is maintained in `docs/CONTACT_DISCLOSURE_SECURITY.md`.
-- The Prisma migration remains unapplied. Production remains blocked on managed key/KMS approval, rotation/recovery/retention policy, disposable-branch migration and PostgreSQL concurrency tests, and manual two-account browser verification.
+- Phase D4 successfully applied the `20261128210000_add_contact_disclosures` migration to the isolated Neon testing branch (`dev-phase-d4-disclosures`), leaving production activation blocked on managed KMS/secret policy, PostgreSQL concurrency verification, and manual two-account browser QA.
+
+---
+
+## 13. Phase E1: In-App Notifications & Derived Activity Feed (Implemented Locally)
+
+- Added a server-only derived activity feed service (`src/lib/services/notifications.ts`) backed exclusively by `ContactRequest` and `ContactDisclosure` projections without altering `prisma/schema.prisma`.
+- Exposed authenticated, non-cached `GET /api/notifications` (`src/app/api/notifications/route.ts`) returning derived events (`CONTACT_REQUEST_RECEIVED`, `CONTACT_REQUEST_ACCEPTED`, `CONTACT_REQUEST_DECLINED`, `CONTACT_DISCLOSURE_REVOKED`), `pendingIncomingCount`, counts, and bounded pagination.
+- Added `NotificationBell` (`src/components/notifications/NotificationBell.tsx`) to `Navbar.tsx` with a strictly labeled pending-incoming badge, explicit refresh, Escape/outside-click handling, and loading/empty/error states without interval polling.
+- Added `/dashboard/notifications` (`src/app/dashboard/notifications/page.tsx`) inside `WorkspaceShell` (`active="notifications"`) and wired `Notifications` into `WorkspaceShell`, `WorkspaceNav`, the account dropdown, and the mobile navigation drawer.
+- Documented the architecture, bounded `250`-row-per-side source scan window, and proposed future persistent `notifications` SQL migration in `docs/NOTIFICATIONS_HANDOFF.md`.
+
+---
+
+## 14. Phase E2 & E3: Final Security Review, Hardening & Closure
+
+- Audited Day 5 authentication/authorization, participant scoping, rate limiting, atomic acceptance/revocation, AES-256-GCM key validation and AAD binding, plaintext isolation, safe contact URLs, notification scoping, and ambiguous network failure recovery.
+- Hardened two confirmed gaps during final audit:
+  1. Added `ownerUserId` state scoping in `NotificationBell.tsx` plus `key={user.id}` in `Navbar.tsx` so rapid account transitions never retain or display another user's notification activity or pending counts.
+  2. Added monotonic `revokedAt >= consentedAt` timestamp clamping inside `revokeContactDisclosure()` (`src/lib/services/contact-requests.ts`) to prevent PostgreSQL check constraint `23514` errors under minor multi-instance clock skew (while keeping `listings.ts` removal clock-skew documented cleanly in `docs/CONTACT_DISCLOSURE_SECURITY.md`).
+- Verified all 21 Vitest files (269 mocked automated tests), Prisma schema validation, TypeScript strict checking, ESLint, and Next.js 16 Turbopack build cleanly using isolated CI placeholders.
+- Consolidated Day 7 live QA prerequisites into `docs/DAY7_MANUAL_QA_CHECKLIST.md` and Day 6 preparation handoff into `docs/DAY6_LOST_FOUND_HANDOFF.md`.

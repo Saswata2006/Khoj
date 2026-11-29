@@ -1156,4 +1156,49 @@ describe("Contact request retrieval, decisions, privacy & dashboard counts", () 
       },
     });
   });
+
+  it("clamps revokedAt monotonically to consentedAt when clock skew makes Date.now earlier", async () => {
+    const futureConsentedAt = new Date(Date.now() + 60_000);
+    vi.mocked(requireUser).mockResolvedValueOnce(
+      makeUser("usr_seller_1", "seller@example.com") as never
+    );
+    vi.mocked(mockTx.contactRequest.findUnique).mockResolvedValueOnce({
+      id: "creq_clock_skew_1",
+      status: "ACCEPTED",
+      listing: { userId: "usr_seller_1", type: "SALE", status: "ACTIVE" },
+      disclosure: {
+        id: "disc_1",
+        channel: "EMAIL",
+        consentedAt: futureConsentedAt,
+        revokedAt: null,
+      },
+    } as never);
+    vi.mocked(mockTx.contactDisclosure.updateMany).mockResolvedValueOnce({
+      count: 1,
+    } as never);
+
+    const res = await disclosureDelete(
+      new Request(
+        "http://localhost/api/contact-requests/creq_clock_skew_1/contact-disclosure",
+        { method: "DELETE" }
+      ),
+      makeParams("creq_clock_skew_1")
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(mockTx.contactDisclosure.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          revokedAt: futureConsentedAt,
+          encryptedValue: null,
+          encryptionIv: null,
+          encryptionTag: null,
+        }),
+      })
+    );
+    expect(new Date(body.contactDisclosure.revokedAt).getTime()).toBeGreaterThanOrEqual(
+      futureConsentedAt.getTime()
+    );
+  });
 });

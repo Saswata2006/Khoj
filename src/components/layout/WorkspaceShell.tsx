@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
+  Bell,
   Compass,
   LayoutDashboard,
   MessageSquare,
@@ -16,7 +17,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface WorkspaceShellProps {
-  active: "overview" | "listings" | "contact-requests" | "profile" | "admin";
+  active:
+    | "overview"
+    | "listings"
+    | "contact-requests"
+    | "notifications"
+    | "profile"
+    | "admin";
   user: {
     name?: string | null;
     email: string;
@@ -55,6 +62,12 @@ export function WorkspaceShell({
       label: "Contact Requests",
       icon: MessageSquare,
       count: incomingPendingCount,
+    },
+    {
+      key: "notifications" as const,
+      href: "/dashboard/notifications",
+      label: "Notifications",
+      icon: Bell,
     },
     {
       key: "profile" as const,
