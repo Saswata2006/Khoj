@@ -12,7 +12,7 @@ interface ListingImagesRouteContext {
   params: Promise<{ id: string }>;
 }
 
-export const MAX_MULTIPART_IMAGE_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024;
+const MAX_MULTIPART_IMAGE_BODY_BYTES = MAX_IMAGE_BYTES + 64 * 1024;
 
 /**
  * POST /api/listings/[id]/images
