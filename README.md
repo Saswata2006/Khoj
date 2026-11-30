@@ -1,172 +1,230 @@
-# Khoj
+<div align="center">
+  <img src="public/khoj-logo.svg" alt="Khoj" width="180" />
 
-[![Khoj CI](https://github.com/Saswata2006/Khoj/actions/workflows/ci.yml/badge.svg)](https://github.com/Saswata2006/Khoj/actions/workflows/ci.yml)
+  # Khoj
 
-> **Find it. Sell it. Reclaim it.**
+  **Find it. Sell it. Reclaim it.**
 
-A community marketplace to buy and sell pre-owned items, report lost belongings, and reconnect people with what matters.
+  A privacy-conscious community marketplace and Lost & Found platform built with a security-first full-stack architecture.
 
----
+  [Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Security](#security-architecture) · [Setup](#getting-started) · [API](#api-overview) · [Release status](#release-status)
 
-## 1. Project Overview
-
-**Khoj** replaces chaotic group chats and unstructured classifieds with a dedicated marketplace and lost & found web application open to anyone with a valid email address (including local neighborhoods and college campuses).
-
-What users can do across implemented and planned modules:
-- **Sign in passwordlessly (Implemented)** using any valid personal or institutional email via a 6-digit email OTP.
-- **Manage profile & dashboard (Implemented)** with display name, general location, and optional campus/hostel info.
-- **Buy, sell, and discover pre-owned items (Implemented)** with `/marketplace` keyword search (`q`), category/condition/INR price/location filters, server sorting, Cloudinary signed image uploads, `/marketplace/[id]` details, and `/dashboard/listings` owner controls (*live Neon/Cloudinary E2E testing deferred*).
-- **Automated CI Quality Gates (Implemented)** via GitHub Actions ([Khoj CI](file:///Users/Saswata007/Developer/Khoj/.github/workflows/ci.yml)) running schema, TypeScript, ESLint, Vitest, and Next.js production builds on pull requests and branch pushes (*remote workflow status reflects runs once pushed to GitHub*).
-- **Private buyer-seller contact requests & consented disclosure (Implemented)** via `/marketplace/[id]` inquiry actions, `/dashboard/contact-requests` inbox/sent tabs, AES-256-GCM encrypted `ContactDisclosure` sharing (`PHONE`, `WHATSAPP`, `EMAIL`), explicit revocation, and listing-removal erasure (*live Neon race tests, KMS setup, and two-account browser QA deferred*).
-- **Derived in-app notifications (Implemented)** via the authenticated `NotificationBell` (accurate pending-action badge, explicit refresh, loading/empty/error states) and `/dashboard/notifications` for Marketplace and Lost & Found claim activity (*no persistent unread table*).
-- **Lost & Found, ownership claims, and encrypted recovery coordination (Implemented — Day 6)** with isolated LOST/FOUND workflows, private participant-only evidence review, atomic claim decisions, optional finder-consented seven-day AES-256-GCM contact sharing, terminal revocation/closure erasure, and a protected claims dashboard (*live PostgreSQL/browser testing and ownership-proof encryption remain production blockers*).
-- **Admin moderation, live testing & deployment (Planned — Day 7)** using the consolidated [Day 7 Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md).
-
-> **Trust note:** Email OTP verification confirms control of an email inbox and enables account accountability, **not** personal identity verification or transaction guarantees.
+  [![Khoj CI](https://github.com/Saswata2006/Khoj/actions/workflows/ci.yml/badge.svg)](https://github.com/Saswata2006/Khoj/actions/workflows/ci.yml)
+  ![Next.js 16.4.6](https://img.shields.io/badge/Next.js-16.4.6-111113?logo=nextdotjs&logoColor=white)
+  ![TypeScript 5.9.3](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?logo=typescript&logoColor=white)
+  ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+  ![Prisma 7.10.1](https://img.shields.io/badge/Prisma-7.10.1-2D3748?logo=prisma&logoColor=white)
+  ![Tailwind CSS 4.3.3](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?logo=tailwindcss&logoColor=white)
+  ![Better Auth 1.7.28](https://img.shields.io/badge/Better_Auth-1.7.28-10B981)
+  ![Vitest 5.1.2](https://img.shields.io/badge/Vitest-5.1.2-6E9F18?logo=vitest&logoColor=white)
+</div>
 
 ---
 
-## 2. Architecture
+## Overview
+
+Community selling and item recovery often happen across disconnected group chats, spreadsheets, and social posts. Listings are difficult to search, ownership claims expose sensitive evidence, and buyers and sellers must share personal contact details before trust is established.
+
+Khoj brings these workflows into one application:
+
+- a searchable marketplace for pre-owned goods;
+- dedicated Lost & Found reporting and discovery;
+- private ownership-claim review;
+- consent-based contact sharing after approval; and
+- server-authoritative administration and moderation.
+
+Authentication supports valid personal and institutional email addresses; Khoj is suitable for neighborhoods and campus communities without being campus-exclusive. It is a portfolio project under active release hardening—not a claim of production adoption or traffic.
+
+## Engineering snapshot
+
+| Recorded verification | Result |
+| --- | ---: |
+| Automated tests | **362 passed across 33 files** |
+| Prisma migrations | **7 rehearsed and catalog-verified** on a disposable Neon branch |
+| Next.js Webpack build | **40/40** page-generation steps |
+| Dependency audit | **0 reported vulnerabilities** in both recorded npm audits |
+| Encryption domains | **3 independent AES-256-GCM purposes** |
+
+These are results recorded on 30 November 2026, not permanent guarantees. See the [release checklist](docs/PRODUCTION_RELEASE_CHECKLIST.md) for the current verification boundary and open gates.
+
+## Features
+
+### Authentication and user management
+
+- Passwordless six-digit email OTP with five-minute expiry, attempt limits, and keyed OTP hashing.
+- Seven-day database-backed sessions with cookie caching disabled for immediate server-side invalidation.
+- Persistent PostgreSQL rate limits for OTP and abuse-sensitive workflows.
+- Profile management with strict input validation.
+- `USER` and `ADMIN` roles, with administrator permissions re-read from the database on every protected entry point.
+
+### Marketplace
+
+- Create, browse, edit, sell, and remove product listings.
+- Signed Cloudinary uploads with binary validation, 25 MP bounds, EXIF stripping, and environment-separated folders.
+- Keyword search, category, condition, price, location, and sorting filters.
+- Private buyer-to-seller contact requests with duplicate protection and lifecycle-aware decisions.
+- Explicit seller consent, manual contact entry, encrypted disclosure, participant-only reveal, and terminal revocation.
+
+### Lost & Found
+
+- Separate LOST and FOUND listing workflows with owner-controlled resolution.
+- Private ownership claims whose summaries never include evidence.
+- AES-256-GCM encrypted ownership evidence with participant-only, on-demand review.
+- Reporter-only claim decisions, atomic competing-claim rejection, and one approved claim per listing.
+- Optional, encrypted recovery contact sharing with seven-day expiry and revocation.
+- Immediate access denial and evidence erasure when a listing closes.
+
+### Administrator dashboard
+
+- Real database metrics and seven-day activity summaries.
+- Bounded, searchable, filterable user, listing, and report views.
+- Report review and listing moderation with mandatory reasons.
+- Database-authoritative authorization; an `ADMIN` role does not grant ownership-evidence access.
+- Append-only moderation audit history protected by database triggers and restrictive foreign keys.
+
+### Security and maintenance
+
+- Versioned, domain-separated application encryption for marketplace contact, recovery contact, and ownership evidence.
+- Database constraints prohibit plaintext ownership evidence in the final schema state.
+- Retention deadlines, closure triggers, ciphertext erasure, and bounded cleanup workers.
+- Authenticated maintenance endpoint with advisory locking, `SKIP LOCKED`, execution budgets, and statement timeouts.
+- Runtime/CLI database target separation and hosted production/preview isolation checks.
+- Locked dependency graph with recorded zero-vulnerability full and production-only audits.
+
+Features are implemented locally; production keys, monitoring, hosted QA, and deployment approval remain separate release activities.
+
+## Architecture
+
+Khoj is a modular Next.js application. Browser-facing routes delegate sensitive work to route handlers and server-only services; Prisma and PostgreSQL enforce relational and transactional invariants.
 
 ```mermaid
-flowchart TD
-    subgraph Client["Client Tier (Next.js App Router — Premium Dark V2)"]
-        Landing["Public Pages & Search (/marketplace, /marketplace/[id], /login, /verify)"]
-        ProtectedUI["Protected Workspace (/dashboard, /dashboard/listings, /dashboard/contact-requests, /dashboard/notifications, /profile, /admin)"]
-        BellUI["NotificationBell & Disclosure Reveal (in-memory only)"]
-        AuthClient["Better Auth Client (src/lib/auth-client.ts)"]
+flowchart TB
+    Browser[Browser<br/>React client and server-rendered UI]
+
+    subgraph Next[Next.js 16 App Router]
+        Pages[Server Components and client components]
+        Routes[API route handlers]
+        Auth[Better Auth<br/>email OTP and sessions]
+        Guard[Authorization and Zod validation]
+        Services[Server-only service layer]
+        Crypto[Domain-separated<br/>AES-256-GCM services]
+        Media[Sharp validation and<br/>Cloudinary signing]
+        Mail[Nodemailer SMTP adapter]
+        Maintenance[Bounded maintenance runner]
     end
 
-    subgraph Server["Application Server (Next.js 16 + Cache Components)"]
-        AuthAPI["Better Auth Handler (/api/auth/[...all])"]
-        MarketplaceAPI["Marketplace Search & Image APIs (/api/listings, /api/listings/[id]/images)"]
-        ContactAPI["Contact Request & Disclosure APIs (/api/listings/[id]/contact-requests, /api/contact-requests/**)"]
-        NotifAPI["Derived Notifications API (/api/notifications)"]
-        ProfileAPI["Protected Profile API (/api/profile)"]
-        HealthAPI["Health Check API (/api/health)"]
-        AuthZ["Server Authorization (src/lib/authorization.ts)"]
-        CryptoMod["AES-256-GCM Disclosure Crypto (src/lib/contact-disclosure-crypto.ts)"]
-        ImageSanitizer["Sharp Decoder & Cloudinary Signer (src/lib/image-sanitizer.ts, cloudinary.ts)"]
-        EmailSvc["Nodemailer STARTTLS Service (src/lib/email.ts)"]
-        RateLimiter["Atomic PostgreSQL Rate Limiter (src/lib/rate-limit.ts)"]
-    end
+    Cron[Vercel Cron<br/>configured, not activated]
+    Prisma[Prisma ORM and Neon adapter]
+    Neon[(Neon PostgreSQL)]
+    Gmail[Gmail SMTP]
+    Cloudinary[Cloudinary]
 
-    subgraph Persistence["External & Data Tier"]
-        DB[("Neon PostgreSQL (users, sessions, verifications, rate_limits, listings, listing_images, contact_requests, contact_disclosures, claims, reports)")]
-        CDN["Cloudinary CDN (khoj/<env>/listings/*)"]
-    end
-
-    Landing --> AuthClient
-    Landing --> MarketplaceAPI
-    ProtectedUI --> AuthZ
-    ProtectedUI --> ProfileAPI
-    ProtectedUI --> MarketplaceAPI
-    ProtectedUI --> ContactAPI
-    ProtectedUI --> NotifAPI
-    BellUI --> NotifAPI
-    BellUI --> ContactAPI
-    AuthClient --> AuthAPI
-    AuthAPI --> RateLimiter
-    AuthAPI --> EmailSvc
-    AuthAPI --> DB
-    MarketplaceAPI --> AuthZ
-    MarketplaceAPI --> ImageSanitizer
-    ImageSanitizer --> CDN
-    MarketplaceAPI --> DB
-    ContactAPI --> AuthZ
-    ContactAPI --> RateLimiter
-    ContactAPI --> CryptoMod
-    ContactAPI --> DB
-    NotifAPI --> AuthZ
-    NotifAPI --> DB
-    ProfileAPI --> AuthZ
-    ProfileAPI --> DB
-    HealthAPI --> DB
+    Browser --> Pages
+    Browser --> Routes
+    Pages --> Auth
+    Routes --> Auth
+    Routes --> Guard
+    Guard --> Services
+    Services --> Crypto
+    Services --> Media
+    Services --> Mail
+    Services --> Prisma
+    Auth --> Prisma
+    Crypto --> Prisma
+    Media --> Cloudinary
+    Mail --> Gmail
+    Cron -. authenticated GET .-> Maintenance
+    Maintenance --> Prisma
+    Prisma --> Neon
 ```
 
----
+Private pages and APIs are not cached. Public shells use the App Router and Cache Components while request-specific authentication executes at request time. See [System Architecture](docs/ARCHITECTURE.md) and the [Premium Dark V2 design system](docs/DESIGN_SYSTEM.md).
 
-## 3. Current Implementation Status (Day 1 – Day 6 Code Complete)
+## Security architecture
 
-| Component / Feature | Status | Notes |
-| :--- | :--- | :--- |
-| **Next.js 16 (Turbopack, Cache Components) & React 19** | Implemented | App Router, `<Suspense>` streaming, `next/image` scoped Cloudinary `remotePatterns` |
-| **Premium Dark V2 Design System (Tailwind CSS v4)** | Implemented | `#09090B` canvas, `#111113` cards, `#10B981` emerald accent, shadcn/ui + Base UI + Motion |
-| **Prisma 7 & Neon Driver Adapter** | Implemented | `@prisma/adapter-neon` singleton (`DATABASE_URL` runtime, `DIRECT_URL` CLI) |
-| **Database Schema & Migrations** | Disposable Branch Applied | Four migrations through `20261129210000_add_claim_disclosures` applied and catalog-verified only on `dev-phase-d4-disclosures`; production unmigrated |
-| **Better Auth + 6-Digit Email OTP** | Implemented | Passwordless only, HMAC-SHA256 keyed OTP storage, 5-min expiry, max 3 attempts |
-| **PostgreSQL Atomic Rate Limiting** | Implemented | Auth OTP limits, contact-request IP/user limits, and contact-disclosure reveal limits |
-| **Gmail SMTP Transport (STARTTLS 587)** | Implemented | Live email delivery pending manual verification |
-| **Marketplace CRUD, Search, Filters & Cloudinary** | Implemented | `SALE`-scoped APIs, `sharp` 25 MP validation/EXIF strip, URL-synced search & filters |
-| **Private Contact Requests & Encrypted Disclosure** | Implemented | Explicit consent dialog, AES-256-GCM AAD encryption, no-store reveal, terminal revocation & listing-removal erasure |
-| **Derived In-App Notifications & Bell** | Implemented | Marketplace and claim events, separate pending-action counts, and independently bounded 250-row source scans |
-| **Lost & Found, Claims & Recovery Coordination** | Implemented | LOST/FOUND CRUD/images, private claims, one approved claim, encrypted optional recovery contact, claims dashboard, closure invalidation |
-| **PostgreSQL Search Index Proposal & Benchmarks** | Proposal Only | Review-only SQL in `docs/DAY4_INDEX_MIGRATION_PROPOSAL.sql`; benchmarking & approval pending |
-| **GitHub Actions CI (`.github/workflows/ci.yml`)** | Configured | Sequential schema/type/lint/test/build workflow with non-sensitive CI placeholders |
-| **Automated Test Suite (Vitest)** | Passing (Mocked) | 28 test files, 315 tests mocking Prisma, Better Auth, Nodemailer, Cloudinary (`sharp` on synthetic buffers) |
-| **Live Integration, KMS & Two-Account QA** | Deferred | Consolidated in [Day 7 Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md) |
-| **Day 6: Lost & Found & Ownership Claims** | Code Complete | Security-reviewed implementation documented in [Day 6 Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY6_LOST_FOUND_HANDOFF.md) |
-| **Day 7: Admin Moderation, Live Testing & Deployment** | Planned | Flagged listing review, live E2E verification, and production deploy |
+Khoj uses server-side authorized decryption; it does **not** claim end-to-end encryption.
 
----
+- **Server-authoritative access:** services enforce ownership, participant, and administrator boundaries independently of the UI.
+- **Authenticated encryption:** AES-256-GCM binds ciphertext to record-specific authenticated additional data (AAD), so ciphertext substitution fails closed.
+- **Purpose separation:** marketplace contact, recovery contact, and claim evidence use separate key maps, versions, and protocol domains.
+- **Consent and minimization:** contact data is manually entered for one approved participant relationship and omitted from summaries, logs, analytics, and unrelated responses.
+- **Transactional integrity:** sensitive mutations use PostgreSQL `Serializable` transactions, deterministic locks, unique indexes, constraints, and triggers.
+- **Retention and erasure:** expiry and listing closure deny access immediately; cleanup nulls live ciphertext while retaining non-sensitive history.
+- **Auditable moderation:** moderation records are append-only at the database layer.
+- **Cron protection:** cleanup requires a constant-time-checked bearer secret and ignores client parameters.
 
-## 4. Known Technical Limitations & Deferred Verification
+### Data-protection matrix
 
-- **Live End-to-End Integration & Production Blockers:** Automated tests mock PostgreSQL, Better Auth, SMTP, and Cloudinary. Live OTP email delivery, real Cloudinary uploads/deletions, PostgreSQL `Serializable` lock/rollback/trigger races, two-account contact-disclosure QA, and production KMS key management remain unverified/unapproved; follow [Day 7 Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md) before launch.
-- **Database Index Approval & Benchmarking Pending:** [DAY4_INDEX_MIGRATION_PROPOSAL.sql](file:///Users/Saswata007/Developer/Khoj/docs/DAY4_INDEX_MIGRATION_PROPOSAL.sql) proposes partial composite B-tree and `pg_trgm` GIN indexes for active marketplace queries. No live `EXPLAIN (ANALYZE, BUFFERS)` benchmarks or DDL changes have been run or approved yet.
-- **Notification Feed History Window:** Derived notifications use independent 250-row windows for incoming/outgoing Marketplace requests, claim submissions, claim decisions, and claim disclosures without durable unread tracking.
-- **Sensitive Evidence and Key Management:** `Claim.proof` remains plaintext at the database-column level and blocks production collection until the approved encryption/backfill/erasure phase. Disclosure environment keys are development/testing only; production requires managed key purposes, rotation/recovery, retention, and backup approval.
-- **Concurrent Prisma Queries:** `Promise.all([findMany, count])` overlaps two separate Prisma/Neon queries concurrently to reduce wall-clock wait time vs sequential execution, rather than executing as a single combined SQL round trip.
-- **Duplicate Listings & Refresh Recovery:** Client `inFlightRef`, `createdListingId` state, and tab-scoped `sessionStorage` recovery prevent double clicks and single-tab refresh duplicates during partial image upload failures, while durable cross-device idempotency requires a future `idempotencyKey` migration.
-- **Orphan Remote Assets & Partial Visibility:** Listings become `ACTIVE` before image uploads finish (no `DRAFT` state yet), and transient Cloudinary delete failures require periodic asset reconciliation.
+| Data | Authorized access | Cryptographic context | Retention / revocation |
+| --- | --- | --- | --- |
+| Marketplace contact | Seller and the request's buyer after acceptance | `khoj-contact-disclosure-v1`; request, channel, buyer, seller AAD | Seller revocation or listing removal erases payload |
+| Recovery contact | Finder and approved claimant | `khoj-claim-disclosure-v1`; claim, channel, finder, claimant AAD | Seven-day expiry, revoke, resolution, or removal |
+| Ownership evidence | Claimant and found-item reporter; not generic admins | `khoj-claim-proof-v1`; claim, listing, claimant, finder AAD | 30-day pending cap; terminal cap of seven days; closure erasure |
 
----
+### Encrypted ownership-claim flow
 
-## 5. Technology Stack
+```mermaid
+sequenceDiagram
+    actor Claimant
+    participant API as Next.js claim API
+    participant Service as Claim service
+    participant Crypto as Claim-proof crypto
+    participant DB as PostgreSQL
+    actor Reporter
 
-- **Runtime:** Node.js `22.x` (`>=22.12.0 <23` via `package.json` `engines`, pinned `22.14.0` in CI)
-- **Framework:** Next.js 16.4.6 (App Router, Turbopack, Cache Components)
-- **Language:** TypeScript 5 (strict)
-- **Auth:** Better Auth 1.7.28 (`emailOTP` plugin, HMAC-SHA256 OTP hashing, `prismaAdapter`, `nextCookies`)
-- **Email:** Nodemailer (SMTP port 587 STARTTLS)
-- **Media & Image Processing:** Cloudinary Node.js SDK + `sharp` (`0.35.5` runtime dependency)
-- **Styling:** Tailwind CSS 4 + shadcn/ui + Base UI + Lucide React
-- **Database:** Neon PostgreSQL + Prisma 7.10.1 + `@prisma/adapter-neon`
-- **Validation & Testing:** Zod 4.6, Vitest 5.1
+    Claimant->>API: Submit claim and private evidence
+    API->>Service: Validated authenticated request
+    Service->>Crypto: Encrypt with fresh IV and claim-specific AAD
+    Crypto-->>Service: Ciphertext, tag, key version
+    Service->>DB: Serializable insert; plaintext is NULL
+    DB-->>Claimant: Proof-free claim summary
+    Reporter->>API: Request claim detail
+    API->>Service: Participant-authorized lookup
+    Service->>DB: Load active encrypted envelope
+    Service->>Crypto: Authenticate and decrypt
+    Crypto-->>Reporter: Evidence for in-memory review only
+    Reporter->>API: Approve or reject
+    API->>Service: Reporter-only decision
+    Service->>DB: Lock, verify evidence integrity, update atomically
+```
 
----
+Live-table erasure cannot remotely purge historical database backups; retained backups remain dependent on protected historical key versions. The cron credential is reusable rather than a one-time signed token, so rotation and infrastructure access controls remain important. Detailed threat boundaries and operational procedures are documented in:
 
-## 6. Continuous Integration (GitHub Actions)
+- [Ownership proof security](docs/CLAIM_PROOF_SECURITY.md)
+- [Claim recovery disclosure security](docs/CLAIM_DISCLOSURE_SECURITY.md)
+- [Marketplace contact disclosure security](docs/CONTACT_DISCLOSURE_SECURITY.md)
+- [Moderation design](docs/MODERATION_DESIGN.md)
+- [Maintenance security](docs/MAINTENANCE_SECURITY.md)
 
-The CI workflow is defined in [ci.yml](file:///Users/Saswata007/Developer/Khoj/.github/workflows/ci.yml) (`Khoj CI`).
+## Technology stack
 
-### Triggers & Guardrails
-- **Triggers:** `push` to `main`, `feat/**`, `fix/**`, and `chore/**`; `pull_request` targeting `main`.
-- **Runner & Security:** `ubuntu-latest`, Node.js `22.14.0` with `actions/setup-node@v4` (`cache: "npm"`), `permissions: { contents: read }`, concurrency cancellation per ref, `timeout-minutes: 15`, and no deployment jobs or privileged `pull_request_target` triggers.
+| Layer | Technology | Role |
+| --- | --- | --- |
+| Frontend | React 19, Next.js 16 App Router, Tailwind CSS 4, Base UI, shadcn, Lucide | Responsive Premium Dark V2 interface, streaming, and accessible primitives |
+| Backend | Next.js route handlers, server components, server-only TypeScript services, Zod | HTTP contracts, validation, authorization, and business rules |
+| Database | Neon PostgreSQL, Prisma 7, Neon serverless adapter | Relational integrity, migrations, transactions, locks, and query access |
+| Authentication | Better Auth email OTP | Passwordless identity and database-backed sessions |
+| Security | Node.js `crypto`, AES-256-GCM, PostgreSQL constraints/triggers | Authenticated encryption and defense-in-depth invariants |
+| Media | Sharp, Cloudinary | Image validation, sanitization, signed storage, and delivery |
+| Email | Nodemailer, Gmail SMTP/STARTTLS | OTP transport |
+| Testing | Vitest, happy-dom | Service, API-contract, UI-interaction, and privacy regression tests |
+| CI/CD | GitHub Actions, npm clean installs | Schema, type, lint, test, and production-build gates |
+| Deployment target | Vercel + Neon | Intended hosted runtime; production activation is not approved |
 
-### Quality Gates (Strict Sequential Fail-Fast)
-1. `npm ci` — clean deterministic dependency install (including Linux native `sharp` binaries via `package-lock.json`)
-2. `npx prisma generate` — generates Prisma Client cleanly from `prisma/schema.prisma`
-3. `npx prisma validate` — checks Prisma schema validity
-4. `npx tsc --noEmit` — verifies strict TypeScript compilation
-5. `npm run lint` — runs ESLint (`eslint-config-next`)
-6. `npm run test` — runs Vitest unit, API contract, search UI, and SSR suites (including real `sharp` image buffer tests)
-7. `npm run build` — validates full Next.js 16 production compilation and route generation
+## Product showcase
 
-### Safe CI Environment Strategy
-- CI runs with **non-sensitive placeholder variables only** (`DATABASE_URL`, `DIRECT_URL` pointing to `127.0.0.1:5432`, non-secret `BETTER_AUTH_SECRET` and 32+ char `OTP_HASH_SECRET` strings, `localhost` app URLs, `NEXT_TELEMETRY_DISABLED=1`).
-- No `.env` file, Neon credentials, Gmail SMTP passwords, Cloudinary API keys, or production secrets exist in workflow files, and `NODE_ENV` is left unset at job level so `npm ci` installs `devDependencies`.
-- **Note on remote status:** Local CI simulation passes, while GitHub Actions badge/status must be confirmed on GitHub after pushing this branch.
+No approved screenshots are currently committed. A privacy-safe capture plan, required views, naming convention, and review checklist are in [README Assets Guide](docs/README_ASSETS_GUIDE.md). The README intentionally contains no fabricated or empty image placeholders.
 
-### Diagnosing Failing Checks
-- **Prisma generate/validate fails:** Run `npx prisma validate` locally; verify `DIRECT_URL` placeholder format and check `prisma/schema.prisma` formatting.
-- **Typecheck or ESLint fails:** Run `npx tsc --noEmit` and `npm run lint`; watch React 19 hook rules (`react-hooks/set-state-in-effect`) and Next.js 16 `<Suspense>` requirements.
-- **Vitest fails:** Run `npm run test`; confirm tests remain self-contained with mocked Prisma/Auth/SMTP/Cloudinary and do not depend on private `.env` values.
-- **Next.js build fails:** Run `npm run build` locally with clean `.next`; check that server-only modules keep `import "server-only"`, client components under `useSearchParams` or dynamic data sit inside `<Suspense>`, and outbound Google Fonts requests are reachable.
+## Getting started
 
----
+### Prerequisites
 
-## 7. Local Setup & Verification Commands
+- Node.js `>=22.12.0 <23`
+- npm
+- PostgreSQL/Neon database access
+- SMTP and Cloudinary accounts for their respective integration paths
+
+### Local setup
 
 ```bash
 git clone https://github.com/Saswata2006/Khoj.git
@@ -175,39 +233,148 @@ npm ci
 cp .env.example .env
 ```
 
-Configure `.env` with your Neon PostgreSQL (`DATABASE_URL`, `DIRECT_URL`), Better Auth (`BETTER_AUTH_SECRET`, `OTP_HASH_SECRET`, `BETTER_AUTH_URL`), Gmail SMTP (`SMTP_*`, `EMAIL_FROM`), and Cloudinary (`CLOUDINARY_*`) development credentials before running live dev operations.
+Populate `.env` with development-only resources. Keep `DATABASE_URL` pooled, `DIRECT_URL` non-pooled, and all encryption purposes independently keyed. Never commit the file.
 
 ```bash
-npx prisma migrate deploy
 npx prisma generate
+npx prisma validate
+npx prisma migrate status
 npm run dev
 ```
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts local Next.js dev server |
-| `npx prisma generate` | Generates Prisma Client |
-| `npx prisma validate` | Validates Prisma schema |
-| `npx tsc --noEmit` | Runs TypeScript type check |
-| `npm run lint` | Runs ESLint |
-| `npm run test` | Runs Vitest suite |
-| `npm run build` | Builds production bundle |
-| `git diff --check` | Checks whitespace/conflict markers |
+Open `http://localhost:3000`.
 
----
+### Database migration safety
 
-## 8. Documentation
+For a confirmed empty database, review the migration target and then use the normal Prisma deployment workflow. **Do not blindly deploy all seven migrations to a non-empty database containing historical ownership evidence.** Such databases require the staged transitional artifact, bounded verified backfill, zero-plaintext confirmation, retirement of legacy writers, and only then final plaintext prohibition. Follow [Ownership Proof Security](docs/CLAIM_PROOF_SECURITY.md#5-backfill-cleanup-key-management-rollout) and the [Production Release Checklist](docs/PRODUCTION_RELEASE_CHECKLIST.md#4-transitional-migration-artifact-deployment-rollback-prerequisites).
 
-- [System Architecture](file:///Users/Saswata007/Developer/Khoj/docs/ARCHITECTURE.md)
-- [Premium Dark V2 Design System](file:///Users/Saswata007/Developer/Khoj/docs/DESIGN_SYSTEM.md)
-- [Database Schema & Migrations](file:///Users/Saswata007/Developer/Khoj/docs/DATABASE.md)
-- [Implementation Roadmap](file:///Users/Saswata007/Developer/Khoj/docs/ROADMAP.md)
-- [Day 2 Backend Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY2_BACKEND_HANDOFF.md)
-- [Day 3 Marketplace Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY3_MARKETPLACE_HANDOFF.md)
-- [Day 4 Search, Optimization & CI Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY4_SEARCH_HANDOFF.md)
-- [Day 5 Contact Requests & Disclosure Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY5_CONTACT_REQUESTS_HANDOFF.md)
-- [Contact Disclosure Security Architecture](file:///Users/Saswata007/Developer/Khoj/docs/CONTACT_DISCLOSURE_SECURITY.md)
-- [Derived Notifications Handoff](file:///Users/Saswata007/Developer/Khoj/docs/NOTIFICATIONS_HANDOFF.md)
-- [Day 6 Lost & Found Preparation Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY6_LOST_FOUND_HANDOFF.md)
-- [Day 7 Admin & Deployment Handoff](docs/DAY7_ADMIN_DEPLOYMENT_HANDOFF.md)
-- [Day 7 Consolidated Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md)
+## Environment variables
+
+Use [.env.example](.env.example) as the canonical template. Values below are placeholders only.
+
+| Group | Variables | Exposure / purpose |
+| --- | --- | --- |
+| Application | `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_CAMPUS_NAME`, optional `NEXT_PUBLIC_SUPPORT_EMAIL` | Public browser configuration |
+| Database | `DATABASE_URL`, `DIRECT_URL` | Server-only pooled runtime and non-pooled migration URLs |
+| Authentication | `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`, `OTP_HASH_SECRET` | Public origin plus server-only session/OTP secrets |
+| SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | Server-only OTP delivery configuration |
+| Cloudinary | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Server-only signed media operations |
+| Marketplace encryption | `CONTACT_DISCLOSURE_KEYS`, `CONTACT_DISCLOSURE_ACTIVE_KEY_VERSION` | Server-only versioned AES-256-GCM keys |
+| Recovery encryption | `CLAIM_DISCLOSURE_KEYS`, `CLAIM_DISCLOSURE_ACTIVE_KEY_VERSION` | Independent server-only key purpose |
+| Evidence encryption | `CLAIM_PROOF_KEYS`, `CLAIM_PROOF_ACTIVE_KEY_VERSION` | Independent server-only key purpose |
+| Maintenance | `CRON_SECRET` | Server-only reusable cleanup bearer credential |
+| Production safeguards | `PRODUCTION_DATABASE_HOST` | Server-only explicit non-pooled production target binding |
+
+Production and preview resources must be isolated. Public variables are not secrets; every other credential belongs in the deployment platform's protected environment configuration.
+
+## Testing and quality
+
+```bash
+npx prisma generate        # Generate Prisma Client
+npx prisma validate        # Validate schema and Prisma configuration
+npx tsc --noEmit           # Type-check without emitting files
+npm run lint               # ESLint
+npm run test               # Vitest suite
+npm audit                  # Full dependency advisory check
+npm audit --omit=dev       # Runtime dependency advisory check
+npx next build --webpack   # Verified production-build path
+git diff --check           # Whitespace integrity
+```
+
+Most automated tests mock Prisma, Better Auth, SMTP, and Cloudinary to keep CI deterministic. Separate disposable-Neon rehearsals verified all seven migrations, constraints, triggers, encrypted-proof behavior, cleanup, locking, and selected concurrency paths. This is not a claim of complete coverage: hosted two-account QA, committed moderation-audit fixtures, eligible-row concurrent backfill, and external-service delivery/upload checks remain release gates.
+
+## Repository structure
+
+```text
+Khoj/
+├── .github/workflows/       # CI quality gates
+├── docs/                    # Architecture, security, handoffs, release procedures
+├── prisma/
+│   ├── migrations/          # Seven ordered PostgreSQL migrations
+│   └── schema.prisma        # Relational data model
+├── public/                  # Logo and public assets
+├── src/
+│   ├── app/                 # App Router pages, layouts, and API routes
+│   ├── components/          # Reusable and feature UI
+│   ├── features/            # Feature-scoped client logic
+│   ├── lib/
+│   │   ├── services/        # Server-only business and data-access layer
+│   │   └── validators/      # Strict request schemas
+│   └── __tests__/           # Automated regression suite
+└── tests/                   # Additional unit, integration, and E2E organization
+```
+
+Authentication, cryptography, rate limiting, production validation, media sanitization, and Prisma access live under `src/lib`; browser components do not access database or encryption keys directly.
+
+## API overview
+
+| Area | Routes and methods |
+| --- | --- |
+| Authentication | `GET/POST /api/auth/[...all]` |
+| Profile | `GET/PATCH /api/profile` |
+| Marketplace | `GET/POST /api/listings`, `GET/PATCH/DELETE /api/listings/[id]`, `GET /api/listings/me` |
+| Marketplace images | `POST /api/listings/[id]/images`, `DELETE /api/listings/[id]/images/[imageId]` |
+| Contact requests | `GET/POST /api/listings/[id]/contact-requests`, incoming/outgoing `GET`, decision `GET/PATCH` |
+| Marketplace disclosure | `GET/DELETE /api/contact-requests/[id]/contact-disclosure` |
+| Lost & Found | `GET/POST /api/lost-found`, `GET/PATCH/DELETE /api/lost-found/[id]`, `GET /api/lost-found/me` |
+| Lost & Found images | `POST /api/lost-found/[id]/images`, `DELETE /api/lost-found/[id]/images/[imageId]` |
+| Ownership claims | `GET/POST /api/lost-found/[id]/claims`, incoming/outgoing `GET`, detail/decision `GET/PATCH /api/claims/[id]` |
+| Recovery disclosure | `GET/POST/DELETE /api/claims/[id]/contact-disclosure` |
+| Reports and moderation | `POST /api/reports`, `GET/PATCH /api/admin/reports/[id]`, `POST /api/admin/listings/[id]/remove`, `GET /api/admin/moderation-actions` |
+| Activity | `GET /api/notifications` |
+| Operations | `GET /api/health`, authenticated `GET /api/cron/cleanup` |
+
+Sensitive detail and mutation endpoints require authenticated, resource-specific server authorization. See the linked security documents for request and privacy contracts.
+
+## Engineering decisions
+
+- **Passwordless authentication:** avoids storing application passwords while retaining inbox-based accountability and revocable sessions.
+- **PostgreSQL + Prisma:** provides a typed application model alongside database-native unique constraints, partial indexes, triggers, and Serializable transactions.
+- **Application-level authenticated encryption:** keeps sensitive fields encrypted at rest while binding every payload to its business context through AAD.
+- **Explicit participant authorization:** roles alone never imply access to a buyer/seller conversation or ownership evidence.
+- **Lifecycle states instead of destructive deletion:** `ACTIVE`, `SOLD`, `RESOLVED`, and `REMOVED` preserve history and drive disclosure invalidation.
+- **Append-only moderation:** creates tamper-resistant accountability for administrator actions.
+- **Idempotent bounded maintenance:** advisory locks, `SKIP LOCKED`, caps, and database time make cleanup safe to retry in serverless environments.
+- **Staged migrations:** legacy plaintext is backfilled and verified before the database permanently rejects it.
+
+## Release status
+
+| Stage | Status |
+| --- | --- |
+| Feature implementation | Complete for the documented Day 1–7 scope |
+| Local automated verification | Passed at the recorded 362-test baseline |
+| Disposable database rehearsal | Seven migrations and targeted security behavior verified |
+| Hosted Vercel preview | **Not ready**—isolated preview configuration and remaining QA are pending |
+| Production deployment | **NO-GO**—not approved or deployed |
+
+Remaining gates include corrected direct-database routing, production database and key provisioning, credential rotation, hosted proxy verification, browser/accessibility and external-service QA, two outstanding disposable-branch rehearsals, monitoring, alerting, and backup/restore validation. Follow the [Production Release Checklist](docs/PRODUCTION_RELEASE_CHECKLIST.md); there is intentionally no fake live-demo link.
+
+## Documentation
+
+- [System architecture](docs/ARCHITECTURE.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Administrator security](docs/ADMIN_SECURITY.md)
+- [Ownership proof security](docs/CLAIM_PROOF_SECURITY.md)
+- [Contact disclosure security](docs/CONTACT_DISCLOSURE_SECURITY.md)
+- [Claim recovery disclosure security](docs/CLAIM_DISCLOSURE_SECURITY.md)
+- [Moderation design](docs/MODERATION_DESIGN.md)
+- [Maintenance security](docs/MAINTENANCE_SECURITY.md)
+- [Manual QA checklist](docs/DAY7_MANUAL_QA_CHECKLIST.md)
+- [Production release checklist](docs/PRODUCTION_RELEASE_CHECKLIST.md)
+
+## Contributing and security
+
+This repository does not yet publish a formal contribution policy. Before proposing a change:
+
+1. Open an issue describing the problem, expected behavior, and security/privacy impact.
+2. Keep changes focused and preserve server-side authorization and data-minimization boundaries.
+3. Run the quality commands above and document any deferred live verification.
+4. Never commit `.env` files, credentials, real contact information, or ownership evidence.
+
+Do not disclose a suspected vulnerability in a public issue. Use GitHub's private vulnerability reporting if it is enabled for the repository; otherwise use a private contact method published by the maintainer's GitHub profile. No dedicated `SECURITY.md` or public security email is currently committed.
+
+## Maintainer
+
+Maintained by [Saswata2006](https://github.com/Saswata2006), based on the repository's Git author and remote metadata.
+
+No license file is currently present. Until a license is added, no open-source license is asserted by this README.

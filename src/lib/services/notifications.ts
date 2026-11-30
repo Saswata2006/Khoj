@@ -4,6 +4,8 @@ import type {
   ContactChannel,
   ContactStatus,
   ListingStatus,
+  ListingType,
+  ReportStatus,
 } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { AuthorizationError } from "@/lib/authorization";
@@ -174,6 +176,78 @@ type SelectedNotificationDisclosureRow = {
       status: ListingStatus;
       user: { id: string; name: string | null };
     };
+  };
+};
+
+/**
+ * Privacy-minimal projection for owner moderation notices (`LISTING_MODERATED`).
+ * Intentionally excludes internal admin `reason`, `actorId`, `reportId`, and
+ * all reporter details.
+ */
+const NOTIFICATION_MODERATION_ACTION_SELECT = {
+  id: true,
+  listingId: true,
+  createdAt: true,
+  listing: {
+    select: {
+      id: true,
+      userId: true,
+      title: true,
+      type: true,
+      status: true,
+    },
+  },
+} as const;
+
+type SelectedNotificationModerationActionRow = {
+  id: string;
+  listingId: string;
+  createdAt: Date;
+  listing: {
+    id: string;
+    userId: string;
+    title: string;
+    type: ListingType;
+    status: ListingStatus;
+  };
+};
+
+/**
+ * Privacy-minimal projection for reporter resolution updates (`REPORT_RESOLVED`).
+ * Uses nullable `decidedAt` honestly and excludes internal moderation reasons,
+ * admin identifiers, and listing owner PII.
+ */
+const NOTIFICATION_REPORT_SELECT = {
+  id: true,
+  listingId: true,
+  reporterId: true,
+  status: true,
+  decidedAt: true,
+  createdAt: true,
+  listing: {
+    select: {
+      id: true,
+      userId: true,
+      title: true,
+      type: true,
+      status: true,
+    },
+  },
+} as const;
+
+type SelectedNotificationReportRow = {
+  id: string;
+  listingId: string;
+  reporterId: string;
+  status: ReportStatus;
+  decidedAt: Date | null;
+  createdAt: Date;
+  listing: {
+    id: string;
+    userId: string;
+    title: string;
+    type: ListingType;
+    status: ListingStatus;
   };
 };
 
@@ -471,6 +545,92 @@ function deriveClaimantDisclosureActivity(
   });
 }
 
+function deriveOwnerModerationActivity(
+  rows: SelectedNotificationModerationActionRow[],
+  ownerId: string
+): InternalActivityEntry[] {
+  return rows.flatMap((row) => {
+    if (row.listing.userId !== ownerId) {
+      return [];
+    }
+    return [
+      {
+        item: {
+          id: `${row.id}:listing-moderated`,
+          type: "LISTING_MODERATED",
+          domain: "MODERATION",
+          requestId: null,
+          claimId: null,
+          listingId: row.listing.id,
+          listingTitle: row.listing.title,
+          listingStatus: row.listing.status,
+          viewerRole: "OWNER",
+          actorName: null,
+          requestStatus: null,
+          claimStatus: null,
+          reportStatus: null,
+          requiresAction: false,
+          hasActiveDisclosure: false,
+          occurredAt: row.createdAt.toISOString(),
+          href:
+            row.listing.type === "SALE"
+              ? "/dashboard/listings"
+              : "/dashboard/lost-found",
+        },
+        sortTimestampMs: row.createdAt.getTime(),
+        sortTiebreakerMs: row.createdAt.getTime(),
+      },
+    ];
+  });
+}
+
+function deriveReporterResolutionActivity(
+  rows: SelectedNotificationReportRow[],
+  reporterId: string
+): InternalActivityEntry[] {
+  return rows.flatMap((row) => {
+    if (row.reporterId !== reporterId || row.listing.userId === reporterId) {
+      return [];
+    }
+    if (row.status !== "REVIEWED" && row.status !== "DISMISSED") {
+      return [];
+    }
+    const occurredAt = row.decidedAt;
+    const href =
+      row.listing.status !== "REMOVED"
+        ? row.listing.type === "SALE"
+          ? `/marketplace/${encodeURIComponent(row.listing.id)}`
+          : `/lost-found/${encodeURIComponent(row.listing.id)}`
+        : "/dashboard/notifications?category=MODERATION";
+
+    return [
+      {
+        item: {
+          id: `${row.id}:report-${row.status.toLowerCase()}`,
+          type: "REPORT_RESOLVED",
+          domain: "MODERATION",
+          requestId: null,
+          claimId: null,
+          listingId: row.listing.id,
+          listingTitle: row.listing.title,
+          listingStatus: row.listing.status,
+          viewerRole: "REPORTER",
+          actorName: null,
+          requestStatus: null,
+          claimStatus: null,
+          reportStatus: row.status,
+          requiresAction: false,
+          hasActiveDisclosure: false,
+          occurredAt: occurredAt ? occurredAt.toISOString() : null,
+          href,
+        },
+        sortTimestampMs: occurredAt ? occurredAt.getTime() : null,
+        sortTiebreakerMs: row.createdAt.getTime(),
+      },
+    ];
+  });
+}
+
 function compareActivityEntries(
   a: InternalActivityEntry,
   b: InternalActivityEntry
@@ -520,6 +680,12 @@ function shouldIncludeClaimEvents(
   return !category || category === "ALL" || category === "LOST_AND_FOUND";
 }
 
+function shouldIncludeModerationEvents(
+  category?: NotificationCategoryFilter
+): boolean {
+  return !category || category === "ALL" || category === "MODERATION";
+}
+
 /**
  * Returns the authenticated user's derived activity feed alongside accurate
  * pending incoming contact-request counts without adding persistent unread state.
@@ -536,6 +702,7 @@ export async function getUserNotifications(
   const query = listNotificationsQuerySchema.parse(rawQuery ?? {});
   const includeContactEvents = shouldIncludeContactEvents(query.category);
   const includeClaimEvents = shouldIncludeClaimEvents(query.category);
+  const includeModerationEvents = shouldIncludeModerationEvents(query.category);
 
   const [
     counts,
@@ -545,6 +712,8 @@ export async function getUserNotifications(
     incomingClaims,
     outgoingClaims,
     disclosureRows,
+    moderationActionRows,
+    resolvedReportRows,
   ] = await Promise.all([
     getContactRequestCounts(normalizedUserId),
     getClaimCounts(normalizedUserId),
@@ -613,6 +782,34 @@ export async function getUserNotifications(
           take: MAX_NOTIFICATION_SOURCE_ROWS,
         })
       : Promise.resolve([] as SelectedNotificationDisclosureRow[]),
+    includeModerationEvents &&
+    typeof prisma.moderationAction?.findMany === "function"
+      ? prisma.moderationAction.findMany({
+          where: {
+            actionType: "REMOVE_LISTING",
+            listing: { userId: normalizedUserId },
+          },
+          select: NOTIFICATION_MODERATION_ACTION_SELECT,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: MAX_NOTIFICATION_SOURCE_ROWS,
+        })
+      : Promise.resolve([] as SelectedNotificationModerationActionRow[]),
+    includeModerationEvents && typeof prisma.report?.findMany === "function"
+      ? prisma.report.findMany({
+          where: {
+            reporterId: normalizedUserId,
+            status: { in: ["REVIEWED", "DISMISSED"] },
+            listing: { userId: { not: normalizedUserId } },
+          },
+          select: NOTIFICATION_REPORT_SELECT,
+          orderBy: [
+            { decidedAt: { sort: "desc", nulls: "last" } },
+            { createdAt: "desc" },
+            { id: "desc" },
+          ],
+          take: MAX_NOTIFICATION_SOURCE_ROWS,
+        })
+      : Promise.resolve([] as SelectedNotificationReportRow[]),
   ]);
 
   const entries = [
@@ -642,6 +839,18 @@ export async function getUserNotifications(
             disclosureRows as SelectedNotificationDisclosureRow[],
             normalizedUserId,
             new Date()
+          ),
+        ]
+      : []),
+    ...(includeModerationEvents
+      ? [
+          ...deriveOwnerModerationActivity(
+            moderationActionRows as SelectedNotificationModerationActionRow[],
+            normalizedUserId
+          ),
+          ...deriveReporterResolutionActivity(
+            resolvedReportRows as SelectedNotificationReportRow[],
+            normalizedUserId
           ),
         ]
       : []),

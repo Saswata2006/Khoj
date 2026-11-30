@@ -1,6 +1,8 @@
 import "server-only";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { auth } from "@/lib/auth";
+import prisma from "@/lib/prisma";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -19,6 +21,9 @@ type AuthUser = typeof auth.$Infer.Session.user;
  * Safe to call in Server Components, Route Handlers, and Server Actions.
  */
 export async function getCurrentUser(): Promise<AuthUser | null> {
+  // Better Auth and the Neon adapter use request-specific state and secure
+  // randomness. Explicitly leave Partial Prerendering before either runs.
+  await connection();
   const requestHeaders = await headers();
   try {
     const session = await auth.api.getSession({
@@ -55,10 +60,20 @@ export async function requireUser(): Promise<AuthUser> {
  */
 export async function requireAdmin(): Promise<AuthUser> {
   const user = await requireUser();
-  if ((user as AuthUser & { role?: string }).role !== "ADMIN") {
+  const authoritativeUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { role: true },
+  });
+
+  if (!authoritativeUser) {
+    throw new AuthorizationError("Authentication required.", 401);
+  }
+
+  if (authoritativeUser.role !== "ADMIN") {
     throw new AuthorizationError("Admin access required.", 403);
   }
-  return user;
+
+  return { ...user, role: authoritativeUser.role } as AuthUser;
 }
 
 // ---------------------------------------------------------------------------

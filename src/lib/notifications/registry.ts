@@ -1,4 +1,9 @@
-import type { ClaimStatus, ContactStatus, ListingStatus } from "@prisma/client";
+import type {
+  ClaimStatus,
+  ContactStatus,
+  ListingStatus,
+  ReportStatus,
+} from "@prisma/client";
 
 export const NOTIFICATION_DOMAINS = [
   "MARKETPLACE_CONTACT",
@@ -17,20 +22,20 @@ export const IMPLEMENTED_NOTIFICATION_TYPES = [
   "LOST_FOUND_CLAIM_APPROVED",
   "LOST_FOUND_CLAIM_REJECTED",
   "LOST_FOUND_CONTACT_SHARED",
+  "LISTING_MODERATED",
+  "REPORT_RESOLVED",
 ] as const;
 
 export type ImplementedNotificationType =
   (typeof IMPLEMENTED_NOTIFICATION_TYPES)[number];
 
 /**
- * Reserved notification types for upcoming Day 6 (Lost & Found claims) and
- * Day 7 (listing moderation / report resolution). Not emitted in Day 5.
+ * Reserved notification types not yet emitted because distinct source
+ * timestamps / causes are not modeled in the schema.
  */
 export const RESERVED_NOTIFICATION_TYPES = [
   "LOST_FOUND_CONTACT_REVOKED",
   "LOST_FOUND_ITEM_RESOLVED",
-  "LISTING_MODERATED",
-  "REPORT_RESOLVED",
 ] as const;
 
 export type ReservedNotificationType =
@@ -115,13 +120,13 @@ export const NOTIFICATION_TYPE_REGISTRY: Record<
     domain: "MODERATION",
     label: "Listing moderation update",
     tone: "warning",
-    implemented: false,
+    implemented: true,
   },
   REPORT_RESOLVED: {
     domain: "MODERATION",
     label: "Report resolution",
     tone: "neutral",
-    implemented: false,
+    implemented: true,
   },
 };
 
@@ -140,10 +145,11 @@ export interface NotificationActivityItemDTO {
   listingId: string;
   listingTitle: string;
   listingStatus: ListingStatus;
-  viewerRole: "BUYER" | "SELLER" | "CLAIMANT" | "FINDER";
+  viewerRole: "BUYER" | "SELLER" | "CLAIMANT" | "FINDER" | "OWNER" | "REPORTER";
   actorName: string | null;
   requestStatus: ContactStatus | null;
   claimStatus: ClaimStatus | null;
+  reportStatus?: ReportStatus | null;
   requiresAction: boolean;
   hasActiveDisclosure: boolean;
   occurredAt: string | null;

@@ -21,12 +21,14 @@ import {
   getLostFoundTypeMeta,
 } from "@/lib/lost-found-ui";
 import { getPublicLostFoundPostById } from "@/lib/services/lost-found";
+import { getUserReportStatusForListing } from "@/lib/services/reports";
 import { formatDate } from "@/lib/utils";
 import { lostFoundIdSchema } from "@/lib/validators/lost-found";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { LostFoundDetailActions } from "@/components/lost-found/LostFoundDetailActions";
 import { ListingGallery } from "@/components/marketplace/ListingGallery";
+import { ReportListingDialog } from "@/components/moderation/ReportListingDialog";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -120,6 +122,14 @@ async function LostFoundDetailContent({
   }
 
   const isOwner = Boolean(user && user.id === post.reporter.id);
+  let hasReportedPost = false;
+  if (user && !isOwner) {
+    const reportStatus = await getUserReportStatusForListing(
+      post.id,
+      user.id
+    ).catch(() => ({ hasReported: false, status: null }));
+    hasReportedPost = reportStatus.hasReported;
+  }
   const showCreatedBanner =
     isOwner &&
     (Array.isArray(query.created)
@@ -273,6 +283,18 @@ async function LostFoundDetailContent({
                   isAuthenticated={Boolean(user)}
                   viewerId={user?.id}
                 />
+
+                {!isOwner && (
+                  <ReportListingDialog
+                    listingId={post.id}
+                    listingTitle={post.title}
+                    listingType={post.type}
+                    isAuthenticated={Boolean(user)}
+                    isOwner={isOwner}
+                    initialHasReported={hasReportedPost}
+                    redirectTo={`/lost-found/${post.id}`}
+                  />
+                )}
 
                 <Separator className="bg-[#27272A]" />
 

@@ -73,9 +73,7 @@ Creation and reveal use separate persistent rate-limit namespaces. PHONE, WhatsA
 
 The server derives consent and expiry from database time. Reveal compares `expiresAt` with database `CURRENT_TIMESTAMP(3)`, so an expired value is denied immediately even if cleanup has not run. Finder revocation and listing closure atomically null ciphertext, IV, and tag with a monotonic timestamp. A disclosure is one-shot and cannot be replaced, renewed, or reactivated.
 
-`cleanupExpiredClaimDisclosures(batchSize)` is server-only. It clamps batches to 1–500, selects expired active rows in deterministic order with `FOR UPDATE SKIP LOCKED`, uses database time, erases payload bytes, and is safe under repeated or overlapping invocations. No maintenance route or scheduler was enabled in D2B.
-
-Day 7 may configure an authenticated Vercel Cron invocation or approved Neon/PostgreSQL scheduler. A Vercel endpoint must require a rotated high-entropy scheduler secret, accept only the intended method, return no-store counts only, use bounded batches, and never log row data. Scheduler delay can delay physical deletion but cannot extend reveal access.
+`cleanupExpiredClaimDisclosures(batchSize, options?)` is server-only. It clamps batches to 1–500, selects expired active rows in deterministic order with `FOR UPDATE SKIP LOCKED`, uses database time, supports explicit per-batch `statement_timeout` / transaction timeouts, erases payload bytes, and is safe under repeated or overlapping invocations. In Day 7 Phase D, `runScheduledCleanup()` and `GET /api/cron/cleanup` (`CRON_SECRET` bearer auth, `vercel.json` `"0 0 * * *"`) were implemented locally (unactivated; see [MAINTENANCE_SECURITY.md](MAINTENANCE_SECURITY.md)). Scheduler delay can delay physical deletion but cannot extend reveal access.
 
 ## Transactions and concurrency
 

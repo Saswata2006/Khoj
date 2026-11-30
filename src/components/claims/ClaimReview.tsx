@@ -64,8 +64,9 @@ function Evidence({ id, viewerId }: Props) {
     requestClaim(path, viewerId, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
-        if (result?.id !== id || typeof result.proof !== "string")
-          throw new Error();
+        const validProof =
+          typeof result?.proof === "string" || result?.proof === null;
+        if (result?.id !== id || !validProof) throw new Error();
         setDetail(result);
       })
       .catch((e) => {
@@ -74,6 +75,7 @@ function Evidence({ id, viewerId }: Props) {
     return () => {
       controller.abort();
       mutation.current?.abort();
+      setDetail(null);
     };
   }, [path, viewerId, id, attempt]);
   async function decide() {
@@ -93,7 +95,13 @@ function Evidence({ id, viewerId }: Props) {
         status: decision,
       });
       if (controller.signal.aborted) return;
-      setDetail({ ...result, proof: detail.proof });
+      setDetail({
+        ...result,
+        proof: detail.proof,
+        proofState: detail.proofState,
+        proofExpiresAt: result.proofExpiresAt ?? detail.proofExpiresAt,
+        proofErasedAt: result.proofErasedAt ?? detail.proofErasedAt,
+      });
       setDecision(null);
       setNote(
         result.status === decision
@@ -130,6 +138,21 @@ function Evidence({ id, viewerId }: Props) {
     ) : (
       <p role="status">Loading private evidence…</p>
     );
+  const proofState =
+    detail.proofState ??
+    (typeof detail.proof === "string" ? "AVAILABLE" : "LEGACY_UNAVAILABLE");
+  const canApprove =
+    detail.lifecycle.canDecide &&
+    detail.lifecycle.canApprove !== false &&
+    proofState === "AVAILABLE";
+  const canReject =
+    detail.lifecycle.canDecide && detail.lifecycle.canReject !== false;
+  const expiryDate =
+    detail.proofExpiresAt &&
+    !Number.isNaN(new Date(detail.proofExpiresAt).getTime())
+      ? new Date(detail.proofExpiresAt).toLocaleString("en-IN")
+      : null;
+
   return (
     <>
       <p className="text-sm">
@@ -139,9 +162,29 @@ function Evidence({ id, viewerId }: Props) {
         {detail.lifecycle.message}
       </p>
       <h3 className="font-medium">Ownership evidence</h3>
-      <p className="whitespace-pre-wrap break-words rounded-lg border bg-background p-3">
-        {detail.proof}
-      </p>
+      {proofState === "AVAILABLE" && typeof detail.proof === "string" ? (
+        <div className="space-y-1.5">
+          <p className="whitespace-pre-wrap break-words rounded-lg border bg-background p-3">
+            {detail.proof}
+          </p>
+          {expiryDate && (
+            <p className="text-xs text-muted-foreground">
+              Evidence retained until {expiryDate} (erased earlier if post closes).
+            </p>
+          )}
+        </div>
+      ) : (
+        <p
+          role="status"
+          className="rounded-lg border border-dashed border-[#3F3F46] bg-[#141418] p-3 text-xs text-[#A1A1AA]"
+        >
+          {proofState === "EXPIRED"
+            ? "Ownership evidence expired after the retention window and is no longer available. Approval is disabled, though you may still decline this claim."
+            : proofState === "ERASED"
+              ? "Ownership evidence has been permanently erased after post closure or retention expiry."
+              : "Ownership evidence is unavailable for this historical claim."}
+        </p>
+      )}
       {detail.status !== "PENDING" && (
         <p className="text-xs">
           {detail.decidedAt &&
@@ -156,10 +199,18 @@ function Evidence({ id, viewerId }: Props) {
       {note && <p role="status">{note}</p>}
       {detail.viewerRole === "REPORTER" && detail.lifecycle.canDecide && (
         <div className="flex gap-2">
-          <Button variant="accent" onClick={() => setDecision("APPROVED")}>
+          <Button
+            variant="accent"
+            disabled={!canApprove}
+            onClick={() => setDecision("APPROVED")}
+          >
             Approve claim
           </Button>
-          <Button variant="outline" onClick={() => setDecision("REJECTED")}>
+          <Button
+            variant="outline"
+            disabled={!canReject}
+            onClick={() => setDecision("REJECTED")}
+          >
             Reject claim
           </Button>
         </div>

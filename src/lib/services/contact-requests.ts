@@ -906,7 +906,7 @@ export async function getContactRequestCounts(
     prisma.contactRequest.count({
       where: {
         status: "PENDING",
-        listing: { userId, type: "SALE" },
+        listing: { userId, type: "SALE", status: { not: "REMOVED" } },
       },
     }),
     prisma.contactRequest.count({

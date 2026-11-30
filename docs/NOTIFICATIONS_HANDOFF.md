@@ -137,3 +137,14 @@ Each source is independently capped at 250 newest rows. Claim submissions, termi
 ### D3 verification (30 November 2026)
 
 Phase D3 initially passed 313 tests across 28 files. Phase E adds two focused security regressions, bringing the suite to 315 tests across the same 28 files. Final isolated build and CI results are recorded in `docs/CODEX_HANDOVER.md`; no database connection, migration, email, message, or upload is part of automated verification.
+
+---
+
+## 7. Day 7 Phase B2 — Moderation Notifications
+
+Phase B2 activates `LISTING_MODERATED` and `REPORT_RESOLVED` inside the same `DERIVED_ACTIVITY` feed without creating a persistent notifications table or unread tracking:
+
+- **`LISTING_MODERATED`:** Derived for the listing owner (`listing.userId = viewer`) from `ModerationAction` rows with `actionType = REMOVE_LISTING`, using database-generated `ModerationAction.createdAt`. Renders a generic community-policy removal notice (`actorName: null`, never exposing `ModerationAction.reason`, `actorId`, `reportId`, `reporterId`, or `Report.description`).
+- **`REPORT_RESOLVED`:** Derived for the report submitter (`reporterId = viewer`) from `Report` rows in `REVIEWED` or `DISMISSED` status, using nullable `Report.decidedAt` (preserving `null` as `"Date unavailable"` for historical rows). Distinguishes `"Report reviewed"` vs `"Report dismissed"` in user-facing copy without exposing owner PII or internal admin notes.
+- **Pending counts consistency:** `getContactRequestCounts()` now excludes `REMOVED` listings from `incomingPending` while preserving `SOLD` (decline-only) incoming requests and historical `outgoingPending` counts.
+- **Bounded scans & privacy:** Each moderation query is independently capped at 250 rows (`MAX_NOTIFICATION_SOURCE_ROWS`) and uses explicit minimal projections. `/dashboard/notifications` now enables the `Moderation` category filter tab.

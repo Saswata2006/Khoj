@@ -1,12 +1,23 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { PrismaNeon } from "@prisma/adapter-neon";
+import {
+  isHostedProduction,
+  validatePreviewEnvironment,
+  validateProductionEnvironment,
+} from "@/lib/production-env";
 
 declare global {
   var __prisma: PrismaClient | undefined;
 }
 
 function createPrismaClient(): PrismaClient {
+  if (isHostedProduction()) {
+    validateProductionEnvironment();
+  } else {
+    validatePreviewEnvironment();
+  }
+
   const connectionString = process.env.DATABASE_URL;
 
   if (!connectionString) {

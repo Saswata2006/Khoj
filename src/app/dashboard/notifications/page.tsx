@@ -51,6 +51,7 @@ const CATEGORY_TABS: Array<{
   { value: "ALL", label: "All activity" },
   { value: "CONTACT_REQUESTS", label: "Contact requests" },
   { value: "LOST_AND_FOUND", label: "Lost & Found" },
+  { value: "MODERATION", label: "Moderation" },
 ];
 
 function NotificationsPagination({
@@ -277,7 +278,7 @@ async function NotificationsContent({
               </nav>
 
               <p className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                Moderation alerts remain reserved for a later milestone
+                Derived from recent activity &amp; moderation decisions
               </p>
             </div>
 

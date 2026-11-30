@@ -58,6 +58,15 @@ export const CLAIM_DISCLOSURE_CREATE_COOLDOWN_SECONDS = 10;
 /** Maximum private claim contact reveals per participant per hour. */
 export const CLAIM_DISCLOSURE_ACCESS_MAX_PER_HOUR = 60;
 
+/** Maximum listing reports submitted per hour per authenticated user. */
+export const REPORT_CREATE_MAX_PER_HOUR = 10;
+
+/** Minimum seconds between listing report submissions by the same user. */
+export const REPORT_CREATE_COOLDOWN_SECONDS = 30;
+
+/** Maximum listing reports submitted per hour per IP address. */
+export const REPORT_CREATE_IP_MAX_PER_HOUR = 20;
+
 const HOURLY_WINDOW_SECONDS = 60 * 60;
 const MS_PER_SECOND = 1000;
 
@@ -364,6 +373,35 @@ export async function checkClaimDisclosureAccessRateLimit(
   return consumeRateLimit(`claim:disclosure:reveal:user:${userId}`, {
     windowSeconds: HOURLY_WINDOW_SECONDS,
     max: CLAIM_DISCLOSURE_ACCESS_MAX_PER_HOUR,
+  });
+}
+
+/**
+ * Checks and enforces per-user listing report anti-spam rate limits:
+ * - 30-second cooldown between submissions
+ * - Maximum 10 listing reports per hour per authenticated user
+ */
+export async function checkReportCreateUserRateLimit(
+  userId: string
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`report:create:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: REPORT_CREATE_MAX_PER_HOUR,
+    cooldownSeconds: REPORT_CREATE_COOLDOWN_SECONDS,
+  });
+}
+
+/**
+ * Checks and enforces per-IP listing report anti-spam rate limits:
+ * - Maximum 20 listing reports per hour per IP
+ */
+export async function checkReportCreateIpRateLimit(
+  ip: string | null | undefined
+): Promise<RateLimitResult> {
+  if (!ip) return { allowed: true, retryAfterSeconds: 0 };
+  return consumeRateLimit(`report:create:ip:${ip}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: REPORT_CREATE_IP_MAX_PER_HOUR,
   });
 }
 

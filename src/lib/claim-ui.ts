@@ -1,4 +1,4 @@
-import type { ClaimDTO } from "@/lib/services/claims";
+import type { ClaimDTO, ClaimProofState } from "@/lib/services/claims";
 import type { ClaimDecisionStatusValue } from "@/lib/validators/claim";
 
 type ClaimResponse = Pick<
@@ -12,7 +12,12 @@ type ClaimResponse = Pick<
   | "listingId"
   | "listing"
   | "lifecycle"
-> & { proof?: string };
+> & {
+  proof?: string | null;
+  proofState?: ClaimProofState;
+  proofExpiresAt?: Date | string | null;
+  proofErasedAt?: Date | string | null;
+};
 
 class ClaimHttpError extends Error {
   constructor(readonly status: number) {
@@ -25,6 +30,7 @@ class ClaimHttpError extends Error {
           404: "This claim or post is unavailable.",
           409: "The claim or post has changed. Review its current status.",
           429: "Too many attempts. Please wait before trying again.",
+          503: "Ownership evidence is temporarily unavailable. Please try again later.",
         } as Record<number, string>
       )[status] ?? "Unable to confirm the claim. Please try again.",
     );

@@ -3,8 +3,10 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock3,
+  FileCheck2,
   Inbox,
   PackageCheck,
+  ShieldAlert,
   ShieldCheck,
   ShieldOff,
   UserCheck,
@@ -22,6 +24,16 @@ interface NotificationFeedListProps {
 }
 
 function EventIcon({ type }: { type: NotificationActivityItemDTO["type"] }) {
+  if (type === "LISTING_MODERATED") {
+    return (
+      <ShieldAlert className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
+    );
+  }
+  if (type === "REPORT_RESOLVED") {
+    return (
+      <FileCheck2 className="h-4 w-4 text-[#A1A1AA]" aria-hidden="true" />
+    );
+  }
   if (type === "LOST_FOUND_CLAIM_SUBMITTED") {
     return (
       <UserCheck className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
