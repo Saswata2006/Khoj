@@ -16,6 +16,7 @@ export interface WorkspaceNavProps {
     | "overview"
     | "listings"
     | "lost-found"
+    | "claims"
     | "contact-requests"
     | "notifications"
     | "profile"
@@ -47,6 +48,12 @@ export function WorkspaceNav({
       href: "/dashboard/lost-found",
       label: "My Lost & Found",
       icon: Compass,
+    },
+    {
+      key: "claims" as const,
+      href: "/dashboard/claims",
+      label: "Ownership Claims",
+      icon: Shield,
     },
     {
       key: "contact-requests" as const,

@@ -21,7 +21,7 @@ interface CreateLostFoundPageProps {
   searchParams: Promise<{ type?: string | string[] }>;
 }
 
-export async function CreateLostFoundContent({
+async function CreateLostFoundContent({
   searchParams,
 }: CreateLostFoundPageProps) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);

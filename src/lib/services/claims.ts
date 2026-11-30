@@ -24,12 +24,12 @@ import { lostFoundIdSchema } from "@/lib/validators/lost-found";
 // ---------------------------------------------------------------------------
 
 export class ClaimServiceError extends Error {
-  public readonly status: 400 | 403 | 404 | 409 | 429;
+  public readonly status: 400 | 403 | 404 | 409 | 410 | 429;
   public readonly retryAfterSeconds?: number;
 
   constructor(
     message: string,
-    status: 400 | 403 | 404 | 409 | 429,
+    status: 400 | 403 | 404 | 409 | 410 | 429,
     retryAfterSeconds?: number
   ) {
     super(message);
@@ -81,9 +81,8 @@ export interface ClaimDTO {
   listingId: string;
   claimantId: string;
   status: ClaimStatus;
-  proof: string;
   viewerRole: "CLAIMANT" | "REPORTER";
-  decidedAt: null;
+  decidedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   claimant: ClaimParticipantDTO;
@@ -118,15 +117,14 @@ export interface ClaimCountsSummary {
 
 /**
  * Participant-only Prisma projection for ownership claims.
- * Exposes `proof` solely in authorized claimant/reporter endpoints and never
- * selects `email`, `hostelBlock`, `sessions`, or `ContactDisclosure` columns.
+ * Summary queries omit evidence. Only the authorized detail lookup selects proof.
  */
 const CLAIM_SELECT = {
   id: true,
   listingId: true,
   claimantId: true,
-  proof: true,
   status: true,
+  decidedAt: true,
   createdAt: true,
   updatedAt: true,
   claimant: {
@@ -168,8 +166,8 @@ type SelectedClaimRow = {
   id: string;
   listingId: string;
   claimantId: string;
-  proof: string;
   status: ClaimStatus;
+  decidedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   claimant: ClaimParticipantDTO;
@@ -257,10 +255,8 @@ function toClaimDTO(
     listingId: row.listingId,
     claimantId: row.claimantId,
     status: row.status,
-    proof: row.proof,
     viewerRole,
-    // Claim schema does not yet store decidedAt; avoid fabricating timestamps.
-    decidedAt: null,
+    decidedAt: row.decidedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     claimant: {
@@ -526,12 +522,12 @@ export async function getOutgoingClaims(
 export async function getClaimById(
   rawClaimId: string,
   actorUserId: string
-): Promise<ClaimDTO> {
+): Promise<ClaimDTO & { proof: string }> {
   const id = claimIdSchema.parse(rawClaimId);
 
   const row = await prisma.claim.findUnique({
     where: { id },
-    select: CLAIM_SELECT,
+    select: { ...CLAIM_SELECT, proof: true },
   });
 
   if (!row || row.listing.type !== "FOUND") {
@@ -548,7 +544,7 @@ export async function getClaimById(
     );
   }
 
-  return toClaimDTO(row, isReporter ? "REPORTER" : "CLAIMANT");
+  return { ...toClaimDTO(row, isReporter ? "REPORTER" : "CLAIMANT"), proof: row.proof };
 }
 
 /**
@@ -662,6 +658,7 @@ export async function decideOwnershipClaim(
           }
         }
 
+        const decidedAt = new Date();
         const updated = await tx.claim.update({
           where: {
             id: existing.id,
@@ -672,7 +669,7 @@ export async function decideOwnershipClaim(
               status: "ACTIVE",
             },
           },
-          data: { status: parsed.status },
+          data: { status: parsed.status, decidedAt },
           select: CLAIM_SELECT,
         });
 
@@ -683,7 +680,7 @@ export async function decideOwnershipClaim(
               id: { not: existing.id },
               status: "PENDING",
             },
-            data: { status: "REJECTED" },
+            data: { status: "REJECTED", decidedAt },
           });
         }
 

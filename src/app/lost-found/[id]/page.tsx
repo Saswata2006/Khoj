@@ -50,7 +50,7 @@ interface LostFoundDetailPageProps {
   searchParams?: Promise<{ created?: string | string[] }>;
 }
 
-export async function LostFoundDetailContent({
+async function LostFoundDetailContent({
   params,
   searchParams,
 }: LostFoundDetailPageProps) {
@@ -271,6 +271,7 @@ export async function LostFoundDetailContent({
                   status={post.status}
                   isOwner={isOwner}
                   isAuthenticated={Boolean(user)}
+                  viewerId={user?.id}
                 />
 
                 <Separator className="bg-[#27272A]" />

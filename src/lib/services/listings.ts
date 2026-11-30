@@ -690,21 +690,19 @@ export async function removeOwnedMarketplaceListing(
         // Privacy-preserving lifecycle rule: removing a listing revokes every
         // active request-specific disclosure and erases its ciphertext in the
         // same serializable transaction as the listing status transition.
-        await tx.contactDisclosure.updateMany({
-          where: {
-            revokedAt: null,
-            request: {
-              listingId: existing.id,
-              status: "ACCEPTED",
-            },
-          },
-          data: {
-            revokedAt: new Date(),
-            encryptedValue: null,
-            encryptionIv: null,
-            encryptionTag: null,
-          },
-        });
+        await tx.$executeRaw`
+          UPDATE "contact_disclosures" d
+          SET "revokedAt" = GREATEST(CURRENT_TIMESTAMP(3), d."consentedAt"),
+              "encryptedValue" = NULL,
+              "encryptionIv" = NULL,
+              "encryptionTag" = NULL,
+              "updatedAt" = CURRENT_TIMESTAMP(3)
+          FROM "contact_requests" r
+          WHERE r."id" = d."requestId"
+            AND r."listingId" = ${existing.id}
+            AND r."status" = 'ACCEPTED'::"ContactStatus"
+            AND d."revokedAt" IS NULL
+        `;
 
         return toMarketplaceDTO(archived);
       } catch (error) {

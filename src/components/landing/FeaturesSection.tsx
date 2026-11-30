@@ -197,9 +197,7 @@ export function FeaturesSection() {
                 Lost &amp; Found Recovery
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">
-                Post misplaced or found belongings with landmarks and sanitized
-                photos, while keeping private ownership proof reserved for
-                Phase C claims.
+                Report lost or found belongings with photos and landmarks. If you recognize a found item, describe a distinctive detail privately to the reporter.
               </p>
             </div>
 

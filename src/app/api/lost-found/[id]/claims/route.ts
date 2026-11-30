@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/authorization";
 import {
   extractContactRequestClientIp,
   handleClaimRouteError,
+  verifyClaimViewer,
   NO_STORE_HEADERS,
   parseJsonBody,
 } from "@/lib/api/claims-http";
@@ -20,11 +21,12 @@ interface LostFoundClaimsRouteContext {
  * Returns only the authenticated claimant's own claim for this FOUND post (`null` if none).
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: LostFoundClaimsRouteContext
 ) {
   try {
     const user = await requireUser();
+    verifyClaimViewer(request, user.id);
     const { id } = await context.params;
     const claim = await getClaimantClaimForFoundPost(id, user.id);
 
@@ -47,6 +49,7 @@ export async function POST(
 ) {
   try {
     const user = await requireUser();
+    verifyClaimViewer(request, user.id);
     const { id } = await context.params;
 
     const parsedBody = await parseJsonBody(request);

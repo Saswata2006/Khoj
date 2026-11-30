@@ -11,7 +11,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { LostFoundDiscoveryClient } from "@/components/lost-found/LostFoundDiscoveryClient";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import LostFoundSkeleton from "./loading";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -24,7 +24,7 @@ interface LostFoundPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export async function LostFoundContent({ searchParams }: LostFoundPageProps) {
+async function LostFoundContent({ searchParams }: LostFoundPageProps) {
   const [user, rawParams] = await Promise.all([getCurrentUser(), searchParams]);
   const parsed = parseLostFoundSearchParams(rawParams ?? {});
   const deliveryPolicy = getCloudinaryPublicDeliveryPolicy();
@@ -132,23 +132,6 @@ export async function LostFoundContent({ searchParams }: LostFoundPageProps) {
       </main>
 
       <Footer />
-    </div>
-  );
-}
-
-export function LostFoundSkeleton() {
-  return (
-    <div className="min-h-screen bg-background px-4 py-8 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6">
-      <Skeleton className="h-32 w-full rounded-2xl" />
-      <Skeleton className="h-14 w-full rounded-2xl" />
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <Skeleton className="hidden lg:block h-96 rounded-2xl" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <Skeleton className="h-72 rounded-2xl" />
-          <Skeleton className="h-72 rounded-2xl" />
-          <Skeleton className="h-72 rounded-2xl" />
-        </div>
-      </div>
     </div>
   );
 }

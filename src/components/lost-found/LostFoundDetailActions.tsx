@@ -1,19 +1,18 @@
+import { ClaimSubmission } from "@/components/claims/ClaimSubmission";
 import Link from "next/link";
 import {
   CheckCircle2,
-  Clock,
   Edit3,
   HandHelping,
   LayoutList,
   LogIn,
-  ShieldCheck,
 } from "lucide-react";
 import {
   buildLostFoundLoginHref,
   type LostFoundTypeValue,
 } from "@/lib/lost-found-ui";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface LostFoundDetailActionsProps {
@@ -22,6 +21,7 @@ export interface LostFoundDetailActionsProps {
   status: "ACTIVE" | "RESOLVED" | "REMOVED" | "SOLD";
   isOwner: boolean;
   isAuthenticated: boolean;
+  viewerId?: string;
 }
 
 export function LostFoundDetailActions({
@@ -30,6 +30,7 @@ export function LostFoundDetailActions({
   status,
   isOwner,
   isAuthenticated,
+  viewerId,
 }: LostFoundDetailActionsProps) {
   const loginHref = buildLostFoundLoginHref(`/lost-found/${postId}`);
 
@@ -79,7 +80,11 @@ export function LostFoundDetailActions({
     );
   }
 
-  if (status === "RESOLVED") {
+  if (type === "FOUND" && isAuthenticated && viewerId) {
+    return <ClaimSubmission key={viewerId + postId} viewerId={viewerId} postId={postId} active={status === "ACTIVE"} />;
+  }
+
+  if (status !== "ACTIVE") {
     return (
       <div className="space-y-2 rounded-xl border border-[#27272A] bg-[#141418] p-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-[#FAFAFA]">
@@ -95,50 +100,7 @@ export function LostFoundDetailActions({
   }
 
   if (type === "FOUND") {
-    return (
-      <div className="space-y-3 rounded-xl border border-[#10B981]/30 bg-[#10B981]/8 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#FAFAFA]">
-            <ShieldCheck className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
-            <span>Ownership Claim Verification</span>
-          </span>
-          <Badge variant="outline" className="font-mono text-[10px]">
-            Phase C Next
-          </Badge>
-        </div>
-
-        <p className="text-xs leading-relaxed text-[#A1A1AA]">
-          Think this found item belongs to you? Private ownership proof
-          submission and finder approval workflows launch in Phase C—no contact
-          information is disclosed publicly or automatically.
-        </p>
-
-        {!isAuthenticated ? (
-          <Link
-            href={loginHref}
-            className={cn(
-              buttonVariants({ variant: "outline", size: "sm" }),
-              "w-full inline-flex items-center justify-center gap-1.5"
-            )}
-          >
-            <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Sign in to claim when Phase C launches</span>
-          </Link>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled
-            aria-disabled="true"
-            className="w-full"
-          >
-            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Submit Ownership Claim — Coming in Phase C</span>
-          </Button>
-        )}
-      </div>
-    );
+    return <Link className={buttonVariants({ variant: "accent" })} href={loginHref}>Sign in to claim this item</Link>;
   }
 
   return (
@@ -148,15 +110,11 @@ export function LostFoundDetailActions({
           <HandHelping className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
           <span>Found This Item?</span>
         </span>
-        <Badge variant="warning" className="font-mono text-[10px]">
-          Phase C Next
-        </Badge>
+
       </div>
 
       <p className="text-xs leading-relaxed text-[#A1A1AA]">
-        Coordinated found-item response and owner verification workflows launch
-        in Phase C to protect both parties&apos; privacy. Reporter emails and
-        phone numbers stay hidden until consent workflows are enabled.
+        Ownership claims are available on found-item posts. Keep private contact details off the public board.
       </p>
 
       {!isAuthenticated && (
@@ -168,7 +126,7 @@ export function LostFoundDetailActions({
           )}
         >
           <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Sign in for Phase C recovery updates</span>
+          <span>Sign in to Khoj</span>
         </Link>
       )}
     </div>

@@ -113,7 +113,7 @@ function EditUnavailableView({
   );
 }
 
-export async function EditLostFoundContent({ params }: EditLostFoundPageProps) {
+async function EditLostFoundContent({ params }: EditLostFoundPageProps) {
   const [{ id }, user] = await Promise.all([params, getCurrentUser()]);
 
   if (!user) {

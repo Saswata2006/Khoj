@@ -49,6 +49,15 @@ export const CLAIM_CREATE_COOLDOWN_SECONDS = 15;
 /** Maximum ownership claims submitted per hour per IP address. */
 export const CLAIM_CREATE_IP_MAX_PER_HOUR = 25;
 
+/** Maximum claim recovery contact disclosures created per finder per hour. */
+export const CLAIM_DISCLOSURE_CREATE_MAX_PER_HOUR = 10;
+
+/** Minimum seconds between claim recovery disclosure creation attempts. */
+export const CLAIM_DISCLOSURE_CREATE_COOLDOWN_SECONDS = 10;
+
+/** Maximum private claim contact reveals per participant per hour. */
+export const CLAIM_DISCLOSURE_ACCESS_MAX_PER_HOUR = 60;
+
 const HOURLY_WINDOW_SECONDS = 60 * 60;
 const MS_PER_SECOND = 1000;
 
@@ -336,6 +345,25 @@ export async function checkClaimCreateIpRateLimit(
   return consumeRateLimit(`claim:create:ip:${ip}`, {
     windowSeconds: HOURLY_WINDOW_SECONDS,
     max: CLAIM_CREATE_IP_MAX_PER_HOUR,
+  });
+}
+
+export async function checkClaimDisclosureCreateRateLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`claim:disclosure:create:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CLAIM_DISCLOSURE_CREATE_MAX_PER_HOUR,
+    cooldownSeconds: CLAIM_DISCLOSURE_CREATE_COOLDOWN_SECONDS,
+  });
+}
+
+export async function checkClaimDisclosureAccessRateLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`claim:disclosure:reveal:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CLAIM_DISCLOSURE_ACCESS_MAX_PER_HOUR,
   });
 }
 

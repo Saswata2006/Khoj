@@ -18,8 +18,8 @@ What users can do across implemented and planned modules:
 - **Buy, sell, and discover pre-owned items (Implemented)** with `/marketplace` keyword search (`q`), category/condition/INR price/location filters, server sorting, Cloudinary signed image uploads, `/marketplace/[id]` details, and `/dashboard/listings` owner controls (*live Neon/Cloudinary E2E testing deferred*).
 - **Automated CI Quality Gates (Implemented)** via GitHub Actions ([Khoj CI](file:///Users/Saswata007/Developer/Khoj/.github/workflows/ci.yml)) running schema, TypeScript, ESLint, Vitest, and Next.js production builds on pull requests and branch pushes (*remote workflow status reflects runs once pushed to GitHub*).
 - **Private buyer-seller contact requests & consented disclosure (Implemented)** via `/marketplace/[id]` inquiry actions, `/dashboard/contact-requests` inbox/sent tabs, AES-256-GCM encrypted `ContactDisclosure` sharing (`PHONE`, `WHATSAPP`, `EMAIL`), explicit revocation, and listing-removal erasure (*live Neon race tests, KMS setup, and two-account browser QA deferred*).
-- **Derived in-app notifications (Implemented)** via the authenticated `NotificationBell` (pending incoming request badge, explicit refresh, loading/empty/error states) and `/dashboard/notifications` activity feed (*no persistent unread table yet*).
-- **Lost & Found item reporting and ownership claims (Planned — Day 6)** before recovered belongings are handed over (prepared in [Day 6 Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY6_LOST_FOUND_HANDOFF.md)).
+- **Derived in-app notifications (Implemented)** via the authenticated `NotificationBell` (accurate pending-action badge, explicit refresh, loading/empty/error states) and `/dashboard/notifications` for Marketplace and Lost & Found claim activity (*no persistent unread table*).
+- **Lost & Found, ownership claims, and encrypted recovery coordination (Implemented — Day 6)** with isolated LOST/FOUND workflows, private participant-only evidence review, atomic claim decisions, optional finder-consented seven-day AES-256-GCM contact sharing, terminal revocation/closure erasure, and a protected claims dashboard (*live PostgreSQL/browser testing and ownership-proof encryption remain production blockers*).
 - **Admin moderation, live testing & deployment (Planned — Day 7)** using the consolidated [Day 7 Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md).
 
 > **Trust note:** Email OTP verification confirms control of an email inbox and enables account accountability, **not** personal identity verification or transaction guarantees.
@@ -86,25 +86,26 @@ flowchart TD
 
 ---
 
-## 3. Current Implementation Status (Day 1 – Day 5 Code Complete)
+## 3. Current Implementation Status (Day 1 – Day 6 Code Complete)
 
 | Component / Feature | Status | Notes |
 | :--- | :--- | :--- |
 | **Next.js 16 (Turbopack, Cache Components) & React 19** | Implemented | App Router, `<Suspense>` streaming, `next/image` scoped Cloudinary `remotePatterns` |
 | **Premium Dark V2 Design System (Tailwind CSS v4)** | Implemented | `#09090B` canvas, `#111113` cards, `#10B981` emerald accent, shadcn/ui + Base UI + Motion |
 | **Prisma 7 & Neon Driver Adapter** | Implemented | `@prisma/adapter-neon` singleton (`DATABASE_URL` runtime, `DIRECT_URL` CLI) |
-| **Database Schema & Migrations** | Dev Branch Applied | `init`, `add_authentication`, and `20261128210000_add_contact_disclosures` applied to disposable Neon branch; production unmigrated |
+| **Database Schema & Migrations** | Disposable Branch Applied | Four migrations through `20261129210000_add_claim_disclosures` applied and catalog-verified only on `dev-phase-d4-disclosures`; production unmigrated |
 | **Better Auth + 6-Digit Email OTP** | Implemented | Passwordless only, HMAC-SHA256 keyed OTP storage, 5-min expiry, max 3 attempts |
 | **PostgreSQL Atomic Rate Limiting** | Implemented | Auth OTP limits, contact-request IP/user limits, and contact-disclosure reveal limits |
 | **Gmail SMTP Transport (STARTTLS 587)** | Implemented | Live email delivery pending manual verification |
 | **Marketplace CRUD, Search, Filters & Cloudinary** | Implemented | `SALE`-scoped APIs, `sharp` 25 MP validation/EXIF strip, URL-synced search & filters |
 | **Private Contact Requests & Encrypted Disclosure** | Implemented | Explicit consent dialog, AES-256-GCM AAD encryption, no-store reveal, terminal revocation & listing-removal erasure |
-| **Derived In-App Notifications & Bell** | Implemented | Activity feed from `ContactRequest`/`ContactDisclosure`, pending incoming count badge, bounded 250-row/side scan |
+| **Derived In-App Notifications & Bell** | Implemented | Marketplace and claim events, separate pending-action counts, and independently bounded 250-row source scans |
+| **Lost & Found, Claims & Recovery Coordination** | Implemented | LOST/FOUND CRUD/images, private claims, one approved claim, encrypted optional recovery contact, claims dashboard, closure invalidation |
 | **PostgreSQL Search Index Proposal & Benchmarks** | Proposal Only | Review-only SQL in `docs/DAY4_INDEX_MIGRATION_PROPOSAL.sql`; benchmarking & approval pending |
 | **GitHub Actions CI (`.github/workflows/ci.yml`)** | Configured | Sequential schema/type/lint/test/build workflow with non-sensitive CI placeholders |
-| **Automated Test Suite (Vitest)** | Passing (Mocked) | 21 test files, 269 tests mocking Prisma, Better Auth, Nodemailer, Cloudinary (`sharp` on synthetic buffers) |
+| **Automated Test Suite (Vitest)** | Passing (Mocked) | 28 test files, 315 tests mocking Prisma, Better Auth, Nodemailer, Cloudinary (`sharp` on synthetic buffers) |
 | **Live Integration, KMS & Two-Account QA** | Deferred | Consolidated in [Day 7 Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md) |
-| **Day 6: Lost & Found & Ownership Claims** | Next | Prepared in [Day 6 Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY6_LOST_FOUND_HANDOFF.md) |
+| **Day 6: Lost & Found & Ownership Claims** | Code Complete | Security-reviewed implementation documented in [Day 6 Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY6_LOST_FOUND_HANDOFF.md) |
 | **Day 7: Admin Moderation, Live Testing & Deployment** | Planned | Flagged listing review, live E2E verification, and production deploy |
 
 ---
@@ -113,8 +114,8 @@ flowchart TD
 
 - **Live End-to-End Integration & Production Blockers:** Automated tests mock PostgreSQL, Better Auth, SMTP, and Cloudinary. Live OTP email delivery, real Cloudinary uploads/deletions, PostgreSQL `Serializable` lock/rollback/trigger races, two-account contact-disclosure QA, and production KMS key management remain unverified/unapproved; follow [Day 7 Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md) before launch.
 - **Database Index Approval & Benchmarking Pending:** [DAY4_INDEX_MIGRATION_PROPOSAL.sql](file:///Users/Saswata007/Developer/Khoj/docs/DAY4_INDEX_MIGRATION_PROPOSAL.sql) proposes partial composite B-tree and `pg_trgm` GIN indexes for active marketplace queries. No live `EXPLAIN (ANALYZE, BUFFERS)` benchmarks or DDL changes have been run or approved yet.
-- **Notification Feed History Window:** Derived notifications scan up to 250 incoming and 250 outgoing recent `ContactRequest` rows without a dedicated `notifications` table or persistent unread tracking.
-- **Contact Disclosure Retention & Clock Skew:** Environment keys (`CONTACT_DISCLOSURE_KEYS`) are for development/testing only; production activation requires managed KMS/secrets storage, retention policy approval, and multi-instance clock-skew verification (`listings.ts` listing removal vs. `revokedAt >= consentedAt`).
+- **Notification Feed History Window:** Derived notifications use independent 250-row windows for incoming/outgoing Marketplace requests, claim submissions, claim decisions, and claim disclosures without durable unread tracking.
+- **Sensitive Evidence and Key Management:** `Claim.proof` remains plaintext at the database-column level and blocks production collection until the approved encryption/backfill/erasure phase. Disclosure environment keys are development/testing only; production requires managed key purposes, rotation/recovery, retention, and backup approval.
 - **Concurrent Prisma Queries:** `Promise.all([findMany, count])` overlaps two separate Prisma/Neon queries concurrently to reduce wall-clock wait time vs sequential execution, rather than executing as a single combined SQL round trip.
 - **Duplicate Listings & Refresh Recovery:** Client `inFlightRef`, `createdListingId` state, and tab-scoped `sessionStorage` recovery prevent double clicks and single-tab refresh duplicates during partial image upload failures, while durable cross-device idempotency requires a future `idempotencyKey` migration.
 - **Orphan Remote Assets & Partial Visibility:** Listings become `ACTIVE` before image uploads finish (no `DRAFT` state yet), and transient Cloudinary delete failures require periodic asset reconciliation.
@@ -208,4 +209,5 @@ npm run dev
 - [Contact Disclosure Security Architecture](file:///Users/Saswata007/Developer/Khoj/docs/CONTACT_DISCLOSURE_SECURITY.md)
 - [Derived Notifications Handoff](file:///Users/Saswata007/Developer/Khoj/docs/NOTIFICATIONS_HANDOFF.md)
 - [Day 6 Lost & Found Preparation Handoff](file:///Users/Saswata007/Developer/Khoj/docs/DAY6_LOST_FOUND_HANDOFF.md)
+- [Day 7 Admin & Deployment Handoff](docs/DAY7_ADMIN_DEPLOYMENT_HANDOFF.md)
 - [Day 7 Consolidated Manual QA Checklist](file:///Users/Saswata007/Developer/Khoj/docs/DAY7_MANUAL_QA_CHECKLIST.md)

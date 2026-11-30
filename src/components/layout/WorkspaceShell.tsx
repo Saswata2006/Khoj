@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Package,
   Plus,
-  Search,
   Shield,
   ShoppingBag,
   User,
@@ -21,6 +20,7 @@ export interface WorkspaceShellProps {
     | "overview"
     | "listings"
     | "lost-found"
+    | "claims"
     | "contact-requests"
     | "notifications"
     | "profile"
@@ -62,6 +62,12 @@ export function WorkspaceShell({
       href: "/dashboard/lost-found",
       label: "My Lost & Found",
       icon: Compass,
+    },
+    {
+      key: "claims" as const,
+      href: "/dashboard/claims",
+      label: "Ownership Claims",
+      icon: Shield,
     },
     {
       key: "contact-requests" as const,
@@ -204,23 +210,6 @@ export function WorkspaceShell({
                 );
               })}
             </nav>
-          </div>
-
-          {/* Reserved Roadmap Slot */}
-          <div className="space-y-1 border-t border-[#27272A] pt-4">
-            <p className="px-2.5 pb-1 font-mono text-[10px] uppercase tracking-widest text-[#71717A]">
-              Upcoming Module
-            </p>
-            <div className="flex items-center justify-between rounded-xl px-3 py-2 text-xs text-[#71717A]">
-              <span className="inline-flex items-center gap-2">
-                <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Ownership Claims</span>
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#27272A] bg-[#18181B] px-1.5 py-0.5 font-mono text-[9px]">
-                <Compass className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Phase C</span>
-              </span>
-            </div>
           </div>
 
           {/* Primary Quick Actions */}

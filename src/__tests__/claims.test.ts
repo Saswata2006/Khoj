@@ -28,6 +28,9 @@ vi.mock("@/lib/prisma", () => {
       findUnique: vi.fn(),
       count: vi.fn(),
     },
+    claimDisclosure: {
+      findMany: vi.fn(),
+    },
     contactRequest: {
       findMany: vi.fn(),
       count: vi.fn(),
@@ -207,7 +210,7 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
     expect(createRes.status).toBe(201);
     expect(createRes.headers.get("cache-control")).toContain("no-store");
     expect(createJson.claim.claimantId).toBe("usr_claimant_1");
-    expect(createJson.claim.proof).toBe(VALID_PROOF);
+    expect(createJson.claim).not.toHaveProperty("proof");
     expect(createJson.claim.decidedAt).toBeNull();
     expect(createJson.claim.lifecycle.statusLabel).toBe("ACTIONABLE_PENDING");
     expect(mockTx.claim.create).toHaveBeenCalledWith(
@@ -407,6 +410,10 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
     );
     const outgoingJson = await outgoingRes.json();
     expect(outgoingRes.status).toBe(200);
+    expect(outgoingJson.claims[0]).not.toHaveProperty("proof");
+    for (const [args] of vi.mocked(prisma.claim.findMany).mock.calls) {
+      expect(args?.select).not.toHaveProperty("proof");
+    }
     expect(outgoingJson.claims[0].lifecycle).toMatchObject({
       canDecide: false,
       isPostClosed: true,
@@ -430,7 +437,22 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
       makeParams("lf_found_12345678")
     );
     expect(ownCheckRes.status).toBe(200);
-    expect((await ownCheckRes.json()).claim.proof).toBeTruthy();
+    expect((await ownCheckRes.json()).claim).not.toHaveProperty("proof");
+
+    // Only intentional, participant-authorized detail reads include the evidence.
+    vi.mocked(requireUser).mockResolvedValueOnce(makeUser("usr_claimant_1") as never);
+    vi.mocked(prisma.claim.findUnique).mockResolvedValueOnce(makeClaimRow() as never);
+    const detail = await getClaimRoute(new Request("https://khoj.local/api/claims/clm_claim_12345678"), makeParams("clm_claim_12345678"));
+    expect((await detail.json()).claim.proof).toBe(makeClaimRow().proof);
+    expect(detail.headers.get("cache-control")).toContain("no-store");
+
+    vi.mocked(requireUser).mockResolvedValueOnce(makeUser("usr_other") as never);
+    const before = vi.mocked(prisma.claim.findUnique).mock.calls.length;
+    const changed = await getClaimRoute(new Request("https://khoj.local/api/claims/clm_claim_12345678", {
+      headers: { "X-Khoj-Viewer": "usr_claimant_1" }
+    }), makeParams("clm_claim_12345678"));
+    expect(changed.status).toBe(403);
+    expect(prisma.claim.findUnique).toHaveBeenCalledTimes(before);
 
     // Public Lost & Found details and notifications never select proof or claims
     vi.mocked(prisma.listing.findFirst).mockResolvedValueOnce(null);
@@ -443,8 +465,12 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
 
     vi.mocked(prisma.contactRequest.count).mockResolvedValue(0);
     vi.mocked(prisma.contactRequest.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.claim.count).mockResolvedValue(0);
+    vi.mocked(prisma.claim.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValue([]);
+    const claimQueriesBeforeNotifications = vi.mocked(prisma.claim.findMany).mock.calls.length;
     await getUserNotifications("usr_claimant_1");
-    expect(prisma.claim.findMany).toHaveBeenCalledTimes(2); // only incoming + outgoing above
+    expect(prisma.claim.findMany).toHaveBeenCalledTimes(claimQueriesBeforeNotifications + 2);
   });
 
   it("enforces reporter-only decisions, atomic competing-claim rejection, single approval, concurrency conflicts, and closed-post locks", async () => {
@@ -501,8 +527,13 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
         id: { not: "clm_claim_12345678" },
         status: "PENDING",
       },
-      data: { status: "REJECTED" },
+      data: { status: "REJECTED", decidedAt: expect.any(Date) },
     });
+    expect(mockTx.claim.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: "APPROVED", decidedAt: expect.any(Date) },
+      }),
+    );
 
     // Rejecting another claim if listing has another approved claim or is RESOLVED -> 409
     vi.mocked(mockTx.claim.findUnique).mockResolvedValueOnce({

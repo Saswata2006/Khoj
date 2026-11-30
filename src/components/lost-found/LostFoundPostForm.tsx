@@ -397,7 +397,7 @@ export function LostFoundPostForm({
           </li>
           <li>
             • Do NOT post serial numbers, ID card numbers, or private ownership
-            proof needed for Phase C verification.
+            details that only the owner would know.
           </li>
           <li>
             • Found-item reporters should withhold unique identifying details so

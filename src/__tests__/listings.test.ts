@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockTx = {
+  $executeRaw: vi.fn(),
   listing: {
     findUnique: vi.fn(),
     update: vi.fn(),
@@ -619,21 +620,12 @@ describe("PATCH & DELETE /api/listings/[id] + status transitions", () => {
         data: { status: "REMOVED" },
       })
     );
-    expect(mockTx.contactDisclosure.updateMany).toHaveBeenCalledWith({
-      where: {
-        revokedAt: null,
-        request: {
-          listingId: "cm1abc1234567890",
-          status: "ACCEPTED",
-        },
-      },
-      data: {
-        revokedAt: expect.any(Date),
-        encryptedValue: null,
-        encryptionIv: null,
-        encryptionTag: null,
-      },
-    });
+    expect(mockTx.$executeRaw).toHaveBeenCalledTimes(1);
+    const sql = String(mockTx.$executeRaw.mock.calls[0]?.[0]);
+    expect(sql).toContain("GREATEST(CURRENT_TIMESTAMP(3)");
+    expect(sql).toContain('"encryptedValue" = NULL');
+    expect(sql).toContain('"encryptionIv" = NULL');
+    expect(sql).toContain('"encryptionTag" = NULL');
   });
 
   it("markMarketplaceListingSold rejects already-SOLD listings with 409 Conflict", async () => {

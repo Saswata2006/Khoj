@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/authorization";
 import {
   handleClaimRouteError,
+  verifyClaimViewer,
   NO_STORE_HEADERS,
   parseJsonBody,
 } from "@/lib/api/claims-http";
@@ -16,11 +17,12 @@ interface ClaimDetailRouteContext {
  * Retrieves one ownership claim scoped strictly to its claimant or found-item reporter.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   context: ClaimDetailRouteContext
 ) {
   try {
     const user = await requireUser();
+    verifyClaimViewer(request, user.id);
     const { id } = await context.params;
     const claim = await getClaimById(id, user.id);
 
@@ -44,6 +46,7 @@ export async function PATCH(
 ) {
   try {
     const user = await requireUser();
+    verifyClaimViewer(request, user.id);
     const { id } = await context.params;
 
     const parsedBody = await parseJsonBody(request);

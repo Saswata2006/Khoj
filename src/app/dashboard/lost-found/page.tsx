@@ -34,7 +34,7 @@ interface DashboardLostFoundPageProps {
   }>;
 }
 
-export async function DashboardLostFoundContent({
+async function DashboardLostFoundContent({
   searchParams,
 }: DashboardLostFoundPageProps) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
@@ -126,6 +126,7 @@ export async function DashboardLostFoundContent({
                   complete.
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
+                  <Link href="/dashboard/claims" className={buttonVariants({ variant: "outline", size: "sm" })}>Review ownership claims</Link>
                   <Link
                     href="/lost-found/create?type=LOST"
                     className={cn(

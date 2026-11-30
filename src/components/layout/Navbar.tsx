@@ -240,6 +240,16 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   <span>My Listings</span>
                 </Link>
                 <Link
+                  href="/dashboard/claims"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={navLinkClass(
+                    isRouteActive("/dashboard/claims")
+                  )}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Ownership Claims</span>
+                </Link>
+                <Link
                   href="/dashboard/contact-requests"
                   onClick={() => setMobileMenuOpen(false)}
                   className={navLinkClass(
@@ -378,6 +388,15 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                       <span>My Lost &amp; Found</span>
                     </Link>
                     <Link
+                      href="/dashboard/claims"
+                      role="menuitem"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[#A1A1AA] transition-colors hover:bg-[#1C1C20] hover:text-[#FAFAFA]"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Ownership Claims</span>
+                    </Link>
+                    <Link
                       href="/dashboard/contact-requests"
                       role="menuitem"
                       onClick={() => setAccountMenuOpen(false)}
@@ -513,6 +532,16 @@ export function Navbar({ initialUser = null, activePath }: NavbarProps) {
                   >
                     <Compass className="h-4 w-4" aria-hidden="true" />
                     <span>My Lost &amp; Found</span>
+                  </Link>
+                  <Link
+                    href="/dashboard/claims"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={navLinkClass(
+                      isRouteActive("/dashboard/claims")
+                    )}
+                  >
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                    <span>Ownership Claims</span>
                   </Link>
                   <Link
                     href="/dashboard/contact-requests"

@@ -1,3 +1,4 @@
+import { pageContent } from "./helpers/page-content";
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
@@ -128,11 +129,17 @@ import { getDashboardSummary } from "@/lib/profile";
 import { POST as uploadLfImageRoute } from "@/app/api/lost-found/[id]/images/route";
 import { DELETE as deleteLfImageRoute } from "@/app/api/lost-found/[id]/images/[imageId]/route";
 import { POST as uploadSaleImageRoute } from "@/app/api/listings/[id]/images/route";
-import { CreateLostFoundContent } from "@/app/lost-found/create/page";
-import { EditLostFoundContent } from "@/app/lost-found/[id]/edit/page";
-import { LostFoundDetailContent } from "@/app/lost-found/[id]/page";
-import { LostFoundContent, LostFoundSkeleton } from "@/app/lost-found/page";
-import { DashboardLostFoundContent } from "@/app/dashboard/lost-found/page";
+import CreateLostFoundPage from "@/app/lost-found/create/page";
+const CreateLostFoundContent = pageContent(CreateLostFoundPage);
+import EditLostFoundPage from "@/app/lost-found/[id]/edit/page";
+const EditLostFoundContent = pageContent(EditLostFoundPage);
+import LostFoundDetailPage from "@/app/lost-found/[id]/page";
+const LostFoundDetailContent = pageContent(LostFoundDetailPage);
+import LostFoundPage from "@/app/lost-found/page";
+import LostFoundSkeleton from "@/app/lost-found/loading";
+const LostFoundContent = pageContent(LostFoundPage);
+import DashboardLostFoundPage from "@/app/dashboard/lost-found/page";
+const DashboardLostFoundContent = pageContent(DashboardLostFoundPage);
 import DashboardPage from "@/app/dashboard/page";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -552,7 +559,7 @@ describe("Day 6 Phase B — Lost & Found Images, Pages, UI & Navigation", () => 
       LostFoundDetailContent({ params: Promise.resolve({ id: "lf_removed_1" }) })
     ).rejects.toThrow("NEXT_NOT_FOUND");
 
-    // Public detail renders ACTIVE FOUND post with Phase C claim placeholder & NO email leak
+    // Public detail renders ACTIVE FOUND post with scoped claim status check & NO email leak
     vi.mocked(getCurrentUser).mockResolvedValueOnce(makeUser("usr_viewer_1") as never);
     vi.mocked(prisma.listing.findFirst).mockResolvedValueOnce({
       id: "lf_found_public",
@@ -573,7 +580,7 @@ describe("Day 6 Phase B — Lost & Found Images, Pages, UI & Navigation", () => 
       await LostFoundDetailContent({ params: Promise.resolve({ id: "lf_found_public" }) })
     );
     expect(detailHtml).toContain("Silver Watch");
-    expect(detailHtml).toContain("Submit Ownership Claim — Coming in Phase C");
+    expect(detailHtml).toContain("Checking your claim");
     expect(detailHtml).not.toContain("usr_owner_1-private@campus.edu");
 
     // Discovery page error & empty states + skeleton

@@ -3,9 +3,14 @@ import { ZodError } from "zod";
 import { isAuthorizationError } from "@/lib/authorization";
 import { NO_STORE_HEADERS, parseJsonBody } from "@/lib/api/listings-http";
 import { extractContactRequestClientIp } from "@/lib/api/contact-requests-http";
-import { isClaimServiceError } from "@/lib/services/claims";
+import { ClaimServiceError, isClaimServiceError } from "@/lib/services/claims";
 
 export { NO_STORE_HEADERS, parseJsonBody, extractContactRequestClientIp };
+
+export function verifyClaimViewer(request: Request, userId: string) {
+  const expected = request.headers.get("X-Khoj-Viewer");
+  if (expected !== null && expected !== userId) throw new ClaimServiceError("Account changed. Refresh the page.", 403);
+}
 
 const OPTIONAL_CLAIM_QUERY_KEYS = new Set(["status", "page", "limit"]);
 

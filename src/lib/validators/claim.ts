@@ -15,6 +15,7 @@ export const DEFAULT_CLAIM_PAGE = 1;
 export const DEFAULT_CLAIM_LIMIT = 12;
 export const MAX_CLAIM_LIMIT = 50;
 export const MAX_CLAIM_PAGE = 1000;
+export const CLAIM_CONTACT_CHANNELS = ["PHONE", "WHATSAPP", "EMAIL"] as const;
 
 // ---------------------------------------------------------------------------
 // Field & Payload Schemas (.strict() prevents mass assignment)
@@ -64,6 +65,54 @@ export const decideClaimSchema = z
   })
   .strict();
 
+const e164ClaimContactSchema = z
+  .string({ error: "Contact value is required." })
+  .trim()
+  .regex(
+    /^\+[1-9]\d{7,14}$/,
+    "Phone and WhatsApp contacts must use canonical E.164 format.",
+  );
+
+const emailClaimContactSchema = z
+  .string({ error: "Contact value is required." })
+  .trim()
+  .max(254, "Contact email must be at most 254 characters.")
+  .refine(
+    (value) => !/[\u0000-\u001F\u007F]/.test(value),
+    "Contact email contains invalid control characters.",
+  )
+  .pipe(z.email("Enter a valid contact email address."));
+
+export const createClaimDisclosureSchema = z.discriminatedUnion("channel", [
+  z
+    .object({
+      channel: z.literal("PHONE"),
+      value: e164ClaimContactSchema,
+      consent: z.literal(true, {
+        error: "Explicit consent is required to share contact information.",
+      }),
+    })
+    .strict(),
+  z
+    .object({
+      channel: z.literal("WHATSAPP"),
+      value: e164ClaimContactSchema,
+      consent: z.literal(true, {
+        error: "Explicit consent is required to share contact information.",
+      }),
+    })
+    .strict(),
+  z
+    .object({
+      channel: z.literal("EMAIL"),
+      value: emailClaimContactSchema,
+      consent: z.literal(true, {
+        error: "Explicit consent is required to share contact information.",
+      }),
+    })
+    .strict(),
+]);
+
 export const listClaimsQuerySchema = z
   .object({
     status: z
@@ -90,4 +139,7 @@ export type ClaimStatusValue = (typeof CLAIM_STATUSES)[number];
 export type ClaimDecisionStatusValue = (typeof CLAIM_DECISION_STATUSES)[number];
 export type CreateClaimInput = z.infer<typeof createClaimSchema>;
 export type DecideClaimInput = z.infer<typeof decideClaimSchema>;
+export type CreateClaimDisclosureInput = z.infer<
+  typeof createClaimDisclosureSchema
+>;
 export type ListClaimsQuery = z.infer<typeof listClaimsQuerySchema>;

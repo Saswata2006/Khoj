@@ -136,7 +136,7 @@ Apply only after snapshotting a PostgreSQL/Neon branch. Use the unpooled `DIRECT
 
 ### Clock-Skew & Rollback Notes
 
-- **Monotonic Revocation Timestamps:** PostgreSQL enforces `CHECK ("revokedAt" IS NULL OR "revokedAt" >= "consentedAt")`. `revokeContactDisclosure()` in `src/lib/services/contact-requests.ts` clamps `revokedAt` monotonically (`max(now, consentedAt)`), whereas bulk listing-removal revocation in `src/lib/services/listings.ts` still supplies `new Date()`. Keep server clocks NTP-synchronized and verify multi-instance behavior (or consider SQL `GREATEST(NOW(), "consentedAt")`) before production activation.
+- **Monotonic Revocation Timestamps:** PostgreSQL enforces `CHECK ("revokedAt" IS NULL OR "revokedAt" >= "consentedAt")`. Individual revocation clamps against consent time, and bulk listing removal now uses database time with `GREATEST(CURRENT_TIMESTAMP(3), "consentedAt")` while erasing ciphertext in the same Serializable transaction. Live multi-instance and trigger-race verification is still required.
 - **Application Rollback vs. Database Rollback:** Rolling back application code is non-destructive because older revisions ignore the additive table and nullable column. Dropping `contact_disclosures` destroys encrypted payloads and consent/revocation audit history; prefer forward fixes once live disclosures exist, and never destroy key versions still needed by retained rows or backups.
 
 ## Required Live Integration Tests
@@ -174,7 +174,7 @@ Automated tests mock Prisma concurrency boundaries; they do not prove PostgreSQL
 - The UI renders PENDING, REQUEST_REJECTED, AVAILABLE, REVOKED, and LEGACY_ACCEPTED_NO_CONSENT using the backend DTO states. SOLD listings retain existing active disclosure access; REMOVED listings never offer reveal.
 
 Automated component and backend tests use SSR and mocked Prisma/fetch boundaries. They verify the absence of plaintext and automatic reveal calls in initial output, plus deterministic clock-skew clamping and crypto tampering rejection, but do not constitute live browser, PostgreSQL locking, focus-management, clipboard, or external-link testing.
-The complete local automated suite passes 269 tests across 21 test files (re-verify exact test counts per CI output).
+The complete Phase E local automated suite passes 315 tests across 28 test files. These mocked tests do not replace live PostgreSQL or browser verification.
 
 ## Manual Two-Account Test Checklist
 

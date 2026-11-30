@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const mockTx = {
+  $executeRaw: vi.fn(),
   listing: {
     findUnique: vi.fn(),
     update: vi.fn(),

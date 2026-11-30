@@ -1,3 +1,4 @@
+import { getClaimCounts } from "@/lib/services/claims";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -47,10 +48,11 @@ async function DashboardContent() {
     redirect("/login?redirectTo=/dashboard");
   }
 
-  const [summary, contactRequestCounts, lostAndFoundCounts] = await Promise.all([
+  const [summary, contactRequestCounts, lostAndFoundCounts, claimCounts] = await Promise.all([
     getDashboardSummary(user.id),
     getContactRequestCounts(user.id),
     getUserLostAndFoundCounts(user.id).catch(() => null),
+    getClaimCounts(user.id).catch(() => null),
   ]);
   if (!summary) {
     redirect("/login?redirectTo=/dashboard");
@@ -193,7 +195,7 @@ async function DashboardContent() {
                   Claims
                 </p>
                 <p className="mt-0.5 font-heading text-xl font-semibold text-[#FAFAFA] price-tabular">
-                  {counts.claims}
+                  {claimCounts?.total ?? "—"}
                 </p>
               </div>
             </div>
@@ -386,8 +388,7 @@ async function DashboardContent() {
                   </Badge>
                 </div>
                 <CardDescription>
-                  Track lost &amp; found posts separately from Marketplace
-                  listings; ownership claims launch in Phase C.
+                  Manage your reports and review private ownership claims.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -398,8 +399,8 @@ async function DashboardContent() {
                       : "No Lost & Found posts yet"}
                   </p>
                   <p className="text-xs text-[#A1A1AA]">
-                    {counts.claims} ownership{" "}
-                    {counts.claims === 1 ? "claim" : "claims"} recorded (Phase C next)
+                    <Link href="/dashboard/claims" className="text-emerald-400 underline">Review ownership claims</Link>
+                    {claimCounts && ` · ${claimCounts.incomingPending} awaiting review`}
                   </p>
                   <div className="flex flex-wrap justify-center gap-2 pt-1">
                     <Link
