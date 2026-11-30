@@ -118,6 +118,15 @@ Implemented locally in `src/lib/services/maintenance.ts`, `src/app/api/cron/clea
 - Disposable services and non-sensitive test accounts identified.
 - Ownership-proof production blocker acknowledged by all reviewers.
 
+## Phase E4 Final Audit Checkpoint (30 November 2026)
+
+- **Verified:** isolated clean install; Prisma generate/validate; TypeScript; ESLint; **362/362 tests in 33 files**; full and production-only npm audits with **0 vulnerabilities**; Webpack compilation and **40/40** page generation; compiled Tailwind/Premium Dark V2 CSS; valid dependency lock; unchanged seven-migration tree; ignored `.env*`; no tracked credential file.
+- **Security boundaries reviewed:** server-authoritative administrator role lookup, session cookie-cache disablement, participant-only claim/contact disclosure, encrypted proof paths, reporter-only transactional claim decisions, append-only moderation, bounded/advisory-locked maintenance, and constant-time cron bearer authentication. No critical/high source-code defect was confirmed.
+- **Failed configuration check:** the effective `DATABASE_URL` is pooled as required, but `DIRECT_URL` is also pooled. It must be replaced with the matching non-pooled endpoint and revalidated before migration or release. Local `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` both match `http://localhost:3000`.
+- **Deferred / release blockers:** production credential/KMS provisioning and old-key revocation; hosted trusted-proxy verification; unverified two-account, admin, mobile, accessibility, SMTP-delivery, and Cloudinary upload/delete QA; committed moderation audit rehearsal; concurrent eligible-row legacy-proof backfill rehearsal; reviewed transitional migration artifact for non-empty databases; production database/Vercel configuration; monitoring/alerting; backup/restore drill.
+- **GitHub topology:** local Day 7 HEAD is `1f3c85e` on `feat/day-7-admin-deployment`. PR #7 remains a clean draft but targets the Day 6 branch (`feat/day-6-lost-and-found`) into `main`; merge/review it before opening the separate Day 7 PR. No commit, push, merge, migration, or deployment occurred in E4.
+- **Decision:** Vercel preview is not ready until isolated preview resources and the direct URL are corrected and validated. Production is **NO-GO**.
+
 ## Day 6 closure verification baseline
 
 - Prisma Client generation and schema validation passed in an `.env`-free temporary checkout with inert placeholders and zero `.env` variables injected.

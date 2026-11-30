@@ -45,6 +45,10 @@ vi.mock("next/headers", () => ({
   headers: vi.fn(() => new Headers()),
 }));
 
+vi.mock("next/server", () => ({
+  connection: vi.fn().mockResolvedValue(undefined),
+}));
+
 // Mock server-only (no-op)
 vi.mock("server-only", () => ({}));
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 
@@ -20,6 +21,9 @@ type AuthUser = typeof auth.$Infer.Session.user;
  * Safe to call in Server Components, Route Handlers, and Server Actions.
  */
 export async function getCurrentUser(): Promise<AuthUser | null> {
+  // Better Auth and the Neon adapter use request-specific state and secure
+  // randomness. Explicitly leave Partial Prerendering before either runs.
+  await connection();
   const requestHeaders = await headers();
   try {
     const session = await auth.api.getSession({

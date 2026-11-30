@@ -1,12 +1,13 @@
 # Khoj — Production Release Security & Operations Checklist
 
-**Status:** Phase E1 Live Maintenance & DB Security QA Passed on Disposable Neon (`dev-phase-d4-disclosures`); Production Deployment Blocked Pending Phase E2–F Gates  
+**Status:** Phase E4 Final Audit Complete; Production Deployment **NO-GO** Pending Configuration, Security, QA, and Operations Gates
 **Base Branch:** `feat/day-7-admin-deployment`
 
 ---
 
 ## 1. Remaining Security Blockers (Must Close Before Production Launch)
 
+- [ ] **Correct direct database routing:** The 30 November 2026 redacted local check found `DATABASE_URL` correctly pooled but `DIRECT_URL` also pooled. Replace only `DIRECT_URL` with the matching non-pooled Neon endpoint before any migration or hosted release; then rerun the redacted production-environment validator. No credential value was printed or changed during the audit.
 - [ ] **Phase E2 Credential Rotation & KMS Provisioning:** Rotate all local/development secrets and provision independent managed KMS/secrets-manager keys for all three AES-256-GCM purposes (`CONTACT_DISCLOSURE_KEYS`, `CLAIM_DISCLOSURE_KEYS`, `CLAIM_PROOF_KEYS`), `BETTER_AUTH_SECRET`, `OTP_HASH_SECRET`, `CRON_SECRET`, Neon credentials, SMTP credentials, and Cloudinary API keys.
 - [ ] **Separate Disposable Child-Branch Rehearsals:**
   - Committed `moderation_actions` audit fixture + concurrent admin report decisions (`ON DELETE RESTRICT` + append-only trigger).
@@ -45,3 +46,13 @@
   - **Phase E2B Dependency Security Remediation:** `effect` was upgraded from `3.20.0` to `3.22.1` via targeted `overrides` in `package.json` (`prisma@7.10.1`, `@prisma/client@7.10.1`, `@prisma/config@7.10.1` preserved), patching `GHSA-7589-6fvf-x4pw`. Both `npm audit` and `npm audit --omit=dev` report **`0` vulnerabilities**.
 - **Migration & Preview Safeguards:** `prisma.config.ts` enforces non-pooled, non-disposable `DIRECT_URL` matching `PRODUCTION_DATABASE_HOST` when `KHOJ_PRODUCTION_MIGRATION=1` (or `VERCEL_ENV=production` during `migrate`); `validatePreviewEnvironment()` prevents Vercel preview deployments from targeting `PRODUCTION_DATABASE_HOST`.
 - **Rollback:** Forward fixes are required once C2+ encrypted rows (`proof = NULL`) or `20261130180000` are active. Do not drop `"proof"` until after production backup/restore drills pass.
+
+## 5. Phase E4 Final Audit (30 November 2026)
+
+**Automated verification (`PASSED`):** An isolated `.env`-free copy completed `npm ci`, Prisma Client generation, `prisma validate`, TypeScript, ESLint, all **362 tests across 33 files**, `npm audit`, `npm audit --omit=dev`, and `next build --webpack`. Both dependency audits reported `0` vulnerabilities; Webpack compiled successfully and generated **40/40** pages. The clean-install CSS artifact was 72,683 bytes and contained representative Tailwind layout utilities and Premium Dark V2 classes. The live checkout's `git diff --check` passed.
+
+**Focused security result:** No critical or high-severity source-code defect was confirmed. Database-authoritative admin checks, participant-only proof/disclosure access, transactional claim approval, append-only moderation controls, bounded maintenance execution, and constant-time cron authentication remain present. The release is nevertheless **NO-GO** because the effective `DIRECT_URL` is pooled, production resources/secrets and rotation are not complete, hosted trusted-proxy behavior is unverified, required manual QA and two disposable-branch rehearsals remain unverified, and monitoring plus backup/restore procedures are not active.
+
+**Configuration and Git state:** Local app/auth origins both resolve to `http://localhost:3000`; required local variables are present; `.env*` files are ignored and only `.env.example` is tracked. Actual production credential separation cannot be certified because production provisioning is pending. HEAD is `1f3c85e` on `feat/day-7-admin-deployment`; request-time authorization startup corrections and this audit documentation remain uncommitted. GitHub PR #7 is still a clean draft against `main`, but its head is `feat/day-6-lost-and-found`, not the Day 7 branch.
+
+**Required Git/PR order (no actions taken):** (1) correct and redacted-validate local/hosted database routing without staging `.env`; (2) review and commit the request-time authorization correction and audit documentation on `feat/day-7-admin-deployment`; (3) push that branch; (4) finish review and merge draft PR #7 first; (5) open a separate Day 7 PR from `feat/day-7-admin-deployment` to the updated `main`; (6) require fresh CI and review; (7) create an isolated non-production Vercel preview only after preview environment/database isolation is verified; (8) close every unchecked release gate before production approval.
