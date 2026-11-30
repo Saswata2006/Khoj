@@ -1,4 +1,4 @@
-import type { ContactStatus, ListingStatus } from "@prisma/client";
+import type { ClaimStatus, ContactStatus, ListingStatus } from "@prisma/client";
 
 export const NOTIFICATION_DOMAINS = [
   "MARKETPLACE_CONTACT",
@@ -13,6 +13,10 @@ export const IMPLEMENTED_NOTIFICATION_TYPES = [
   "CONTACT_REQUEST_ACCEPTED",
   "CONTACT_REQUEST_DECLINED",
   "CONTACT_DISCLOSURE_REVOKED",
+  "LOST_FOUND_CLAIM_SUBMITTED",
+  "LOST_FOUND_CLAIM_APPROVED",
+  "LOST_FOUND_CLAIM_REJECTED",
+  "LOST_FOUND_CONTACT_SHARED",
 ] as const;
 
 export type ImplementedNotificationType =
@@ -23,9 +27,8 @@ export type ImplementedNotificationType =
  * Day 7 (listing moderation / report resolution). Not emitted in Day 5.
  */
 export const RESERVED_NOTIFICATION_TYPES = [
-  "LOST_FOUND_CLAIM_SUBMITTED",
-  "LOST_FOUND_CLAIM_APPROVED",
-  "LOST_FOUND_CLAIM_REJECTED",
+  "LOST_FOUND_CONTACT_REVOKED",
+  "LOST_FOUND_ITEM_RESOLVED",
   "LISTING_MODERATED",
   "REPORT_RESOLVED",
 ] as const;
@@ -76,18 +79,36 @@ export const NOTIFICATION_TYPE_REGISTRY: Record<
     domain: "LOST_AND_FOUND",
     label: "Claim submitted",
     tone: "warning",
-    implemented: false,
+    implemented: true,
   },
   LOST_FOUND_CLAIM_APPROVED: {
     domain: "LOST_AND_FOUND",
     label: "Claim approved",
     tone: "accent",
-    implemented: false,
+    implemented: true,
   },
   LOST_FOUND_CLAIM_REJECTED: {
     domain: "LOST_AND_FOUND",
     label: "Claim declined",
     tone: "destructive",
+    implemented: true,
+  },
+  LOST_FOUND_CONTACT_SHARED: {
+    domain: "LOST_AND_FOUND",
+    label: "Recovery contact shared",
+    tone: "accent",
+    implemented: true,
+  },
+  LOST_FOUND_CONTACT_REVOKED: {
+    domain: "LOST_AND_FOUND",
+    label: "Recovery contact unavailable",
+    tone: "warning",
+    implemented: false,
+  },
+  LOST_FOUND_ITEM_RESOLVED: {
+    domain: "LOST_AND_FOUND",
+    label: "Found item resolved",
+    tone: "neutral",
     implemented: false,
   },
   LISTING_MODERATED: {
@@ -114,13 +135,15 @@ export interface NotificationActivityItemDTO {
   id: string;
   type: ImplementedNotificationType;
   domain: NotificationDomain;
-  requestId: string;
+  requestId: string | null;
+  claimId: string | null;
   listingId: string;
   listingTitle: string;
   listingStatus: ListingStatus;
-  viewerRole: "BUYER" | "SELLER";
+  viewerRole: "BUYER" | "SELLER" | "CLAIMANT" | "FINDER";
   actorName: string | null;
-  requestStatus: ContactStatus;
+  requestStatus: ContactStatus | null;
+  claimStatus: ClaimStatus | null;
   requiresAction: boolean;
   hasActiveDisclosure: boolean;
   occurredAt: string | null;
@@ -140,6 +163,11 @@ export interface NotificationsFeedResponseDTO {
   feedMode: "DERIVED_ACTIVITY";
   notifications: NotificationActivityItemDTO[];
   pendingIncomingCount: number;
+  pendingActions: {
+    marketplaceContactRequests: number;
+    ownershipClaims: number;
+    total: number;
+  };
   counts: {
     incomingPending: number;
     incomingTotal: number;
@@ -147,6 +175,9 @@ export interface NotificationsFeedResponseDTO {
     outgoingAccepted: number;
     outgoingTotal: number;
     total: number;
+    incomingClaimsPending: number;
+    incomingClaimsTotal: number;
+    outgoingClaimsTotal: number;
   };
   pagination: NotificationPaginationDTO;
 }

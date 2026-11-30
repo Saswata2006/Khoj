@@ -1,3 +1,4 @@
+import { pageContent } from "./helpers/page-content";
 import fs from "node:fs";
 import path from "node:path";
 import React from "react";
@@ -11,9 +12,11 @@ vi.mock("@/lib/prisma", () => {
     findMany: vi.fn(),
     count: vi.fn(),
   };
+  const claim = { findMany: vi.fn(), count: vi.fn() };
+  const claimDisclosure = { findMany: vi.fn() };
   return {
-    default: { contactRequest },
-    prisma: { contactRequest },
+    default: { contactRequest, claim, claimDisclosure },
+    prisma: { contactRequest, claim, claimDisclosure },
   };
 });
 
@@ -78,7 +81,8 @@ import { WorkspaceNav } from "@/components/layout/WorkspaceNav";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NotificationFeedList } from "@/components/notifications/NotificationFeedList";
-import { NotificationsContent } from "@/app/dashboard/notifications/page";
+import NotificationsPage from "@/app/dashboard/notifications/page";
+const NotificationsContent = pageContent(NotificationsPage);
 import NotificationsLoading from "@/app/dashboard/notifications/loading";
 
 function mockCounts(counts: {
@@ -87,6 +91,12 @@ function mockCounts(counts: {
   outgoingPending?: number;
   outgoingAccepted?: number;
   outgoingTotal?: number;
+  incomingClaimsPending?: number;
+  incomingClaimsTotal?: number;
+  incomingClaimsApproved?: number;
+  outgoingClaimsPending?: number;
+  outgoingClaimsApproved?: number;
+  outgoingClaimsTotal?: number;
 }) {
   vi.mocked(prisma.contactRequest.count)
     .mockResolvedValueOnce(counts.incomingPending ?? 0)
@@ -94,12 +104,21 @@ function mockCounts(counts: {
     .mockResolvedValueOnce(counts.outgoingPending ?? 0)
     .mockResolvedValueOnce(counts.outgoingAccepted ?? 0)
     .mockResolvedValueOnce(counts.outgoingTotal ?? 0);
+  vi.mocked(prisma.claim.count)
+    .mockResolvedValueOnce(counts.incomingClaimsPending ?? 0)
+    .mockResolvedValueOnce(counts.incomingClaimsTotal ?? 0)
+    .mockResolvedValueOnce(counts.incomingClaimsApproved ?? 0)
+    .mockResolvedValueOnce(counts.outgoingClaimsPending ?? 0)
+    .mockResolvedValueOnce(counts.outgoingClaimsApproved ?? 0)
+    .mockResolvedValueOnce(counts.outgoingClaimsTotal ?? 0);
 }
 
 describe("Day 5 Phase E1 — Derived Notifications Backend & API", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    vi.mocked(prisma.claim.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValue([] as never);
   });
 
   it("rejects unauthenticated GET /api/notifications with 401 and no-store header", async () => {
@@ -368,7 +387,7 @@ describe("Day 5 Phase E1 — Derived Notifications Backend & API", () => {
 
   it("supports future Day 6 / Day 7 extensibility metadata cleanly", async () => {
     expect(isImplementedNotificationType("CONTACT_REQUEST_RECEIVED")).toBe(true);
-    expect(isImplementedNotificationType("LOST_FOUND_CLAIM_SUBMITTED")).toBe(false);
+    expect(isImplementedNotificationType("LOST_FOUND_CLAIM_SUBMITTED")).toBe(true);
     expect(isImplementedNotificationType("LISTING_MODERATED")).toBe(false);
     expect(NOTIFICATION_TYPE_REGISTRY.LOST_FOUND_CLAIM_APPROVED.domain).toBe(
       "LOST_AND_FOUND"
@@ -381,6 +400,125 @@ describe("Day 5 Phase E1 — Derived Notifications Backend & API", () => {
     expect(futureFilterFeed.notifications).toEqual([]);
     expect(futureFilterFeed.pendingIncomingCount).toBe(2);
     expect(prisma.contactRequest.findMany).not.toHaveBeenCalled();
+    expect(prisma.claim.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("derives scoped claim decisions and contact sharing without selecting private evidence or ciphertext", async () => {
+    mockCounts({ incomingClaimsPending: 1, incomingClaimsTotal: 1, outgoingClaimsTotal: 2 });
+    const submittedAt = new Date("2026-11-29T08:00:00.000Z");
+    const decidedAt = new Date("2026-11-29T09:00:00.000Z");
+    const consentedAt = new Date("2026-11-29T10:00:00.000Z");
+    vi.mocked(prisma.claim.findMany)
+      .mockResolvedValueOnce([{
+        id: "clm_in", listingId: "lst_found", claimantId: "usr_claimant",
+        status: "PENDING", decidedAt: null, createdAt: submittedAt,
+        claimant: { id: "usr_claimant", name: "Ananya" },
+        listing: { id: "lst_found", userId: "usr_viewer", title: "Blue Backpack", status: "ACTIVE", user: { id: "usr_viewer", name: "Finder" }, _count: { claims: 0 } },
+      }] as never)
+      .mockResolvedValueOnce([{
+        id: "clm_out", listingId: "lst_phone", claimantId: "usr_viewer",
+        status: "APPROVED", decidedAt, createdAt: submittedAt,
+        claimant: { id: "usr_viewer", name: "Viewer" },
+        listing: { id: "lst_phone", userId: "usr_finder", title: "Found Phone", status: "ACTIVE", user: { id: "usr_finder", name: "Kabir" }, _count: { claims: 1 } },
+      }] as never);
+    vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValueOnce([
+      {
+        claimId: "clm_out",
+        consentedAt,
+        expiresAt: new Date("2099-01-01T00:00:00.000Z"),
+        revokedAt: null,
+        claim: {
+          id: "clm_out",
+          listingId: "lst_phone",
+          claimantId: "usr_viewer",
+          status: "APPROVED",
+          claimant: { id: "usr_viewer", name: "Viewer" },
+          listing: {
+            id: "lst_phone",
+            userId: "usr_finder",
+            title: "Found Phone",
+            status: "ACTIVE",
+            user: { id: "usr_finder", name: "Kabir" },
+          },
+        },
+      },
+    ] as never);
+
+    const feed = await getUserNotifications("usr_viewer", { category: "LOST_AND_FOUND" });
+    expect(feed.notifications.map((item) => item.type)).toEqual([
+      "LOST_FOUND_CONTACT_SHARED", "LOST_FOUND_CLAIM_APPROVED", "LOST_FOUND_CLAIM_SUBMITTED",
+    ]);
+    expect(feed.pendingActions).toEqual({ marketplaceContactRequests: 0, ownershipClaims: 1, total: 1 });
+    expect(feed.notifications[0]).toMatchObject({ claimId: "clm_out", requestId: null, hasActiveDisclosure: true, href: "/dashboard/claims?tab=outgoing&status=APPROVED&page=1" });
+    expect(feed.notifications[2]).toMatchObject({ requiresAction: true, href: "/dashboard/claims?tab=incoming&status=PENDING&page=1" });
+
+    const [incomingClaimQuery, outgoingClaimQuery] = vi.mocked(prisma.claim.findMany).mock.calls.map((call) => call[0]);
+    expect(incomingClaimQuery?.where).toEqual({ listing: { userId: "usr_viewer", type: "FOUND" } });
+    expect(outgoingClaimQuery?.where).toEqual({
+      claimantId: "usr_viewer",
+      status: { in: ["APPROVED", "REJECTED"] },
+      listing: { type: "FOUND" },
+    });
+    expect(vi.mocked(prisma.claimDisclosure.findMany).mock.calls[0]?.[0]?.where).toEqual({
+      claim: { claimantId: "usr_viewer", status: "APPROVED", listing: { type: "FOUND" } },
+    });
+
+    const claimSelect = JSON.stringify(vi.mocked(prisma.claim.findMany).mock.calls[0]?.[0]?.select);
+    const disclosureSelect = JSON.stringify(vi.mocked(prisma.claimDisclosure.findMany).mock.calls[0]?.[0]?.select);
+    for (const forbidden of ["ownershipProof", "encryptedValue", "encryptionIv", "encryptionTag", "encryptionKeyVersion", "channel"]) {
+      expect(claimSelect + disclosureSelect).not.toContain(forbidden);
+    }
+  });
+
+  it("marks closed or already-approved incoming claims non-actionable and preserves null decision timestamps", async () => {
+    mockCounts({});
+    vi.mocked(prisma.claim.findMany)
+      .mockResolvedValueOnce([{
+        id: "clm_closed", listingId: "lst_closed", claimantId: "usr_other", status: "PENDING", decidedAt: null,
+        createdAt: new Date("2026-11-29T12:00:00.000Z"), claimant: { id: "usr_other", name: null },
+        listing: { id: "lst_closed", userId: "usr_finder", title: "Closed Item", status: "REMOVED", user: { id: "usr_finder", name: "Finder" }, _count: { claims: 1 } },
+      }] as never)
+      .mockResolvedValueOnce([{
+        id: "clm_legacy", listingId: "lst_found", claimantId: "usr_finder", status: "REJECTED", decidedAt: null,
+        createdAt: new Date("2026-11-28T12:00:00.000Z"), claimant: { id: "usr_finder", name: "Claimant" },
+        listing: { id: "lst_found", userId: "usr_other", title: "Legacy Item", status: "ACTIVE", user: { id: "usr_other", name: "Finder" }, _count: { claims: 0 } },
+      }] as never);
+    const feed = await getUserNotifications("usr_finder", { category: "LOST_AND_FOUND" });
+    expect(feed.notifications.find((item) => item.claimId === "clm_closed")?.requiresAction).toBe(false);
+    expect(feed.notifications.find((item) => item.claimId === "clm_legacy")?.occurredAt).toBeNull();
+  });
+
+  it("emits every rejected claim decision, including competing rejections, and never presents expired contact as available", async () => {
+    mockCounts({ outgoingClaimsTotal: 2 });
+    const decisionTime = new Date("2026-11-29T15:00:00.000Z");
+    vi.mocked(prisma.claim.findMany)
+      .mockResolvedValueOnce([] as never)
+      .mockResolvedValueOnce([
+        {
+          id: "clm_competing", listingId: "lst_found", claimantId: "usr_claimant", status: "REJECTED",
+          decidedAt: decisionTime, createdAt: new Date("2026-11-29T10:00:00.000Z"), claimant: { id: "usr_claimant", name: "Claimant" },
+          listing: { id: "lst_found", userId: "usr_finder", title: "Found Wallet", status: "ACTIVE", user: { id: "usr_finder", name: "Finder" }, _count: { claims: 1 } },
+        },
+        {
+          id: "clm_expired", listingId: "lst_other", claimantId: "usr_claimant", status: "APPROVED",
+          decidedAt: new Date("2026-11-29T14:00:00.000Z"), createdAt: new Date("2026-11-29T09:00:00.000Z"), claimant: { id: "usr_claimant", name: "Claimant" },
+          listing: { id: "lst_other", userId: "usr_finder", title: "Found Keys", status: "ACTIVE", user: { id: "usr_finder", name: "Finder" }, _count: { claims: 1 } },
+        },
+      ] as never);
+    vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValueOnce([
+      {
+        claimId: "clm_expired", consentedAt: new Date("2026-11-29T14:30:00.000Z"),
+        expiresAt: new Date("2026-11-29T14:45:00.000Z"), revokedAt: null,
+        claim: { id: "clm_expired", listingId: "lst_other", claimantId: "usr_claimant", status: "APPROVED", claimant: { id: "usr_claimant", name: "Claimant" }, listing: { id: "lst_other", userId: "usr_finder", title: "Found Keys", status: "ACTIVE", user: { id: "usr_finder", name: "Finder" } } },
+      },
+    ] as never);
+
+    const feed = await getUserNotifications("usr_claimant", { category: "LOST_AND_FOUND" });
+    expect(feed.notifications.find((item) => item.claimId === "clm_competing")).toMatchObject({
+      type: "LOST_FOUND_CLAIM_REJECTED",
+      occurredAt: decisionTime.toISOString(),
+    });
+    expect(feed.notifications.find((item) => item.type === "LOST_FOUND_CONTACT_SHARED")?.hasActiveDisclosure).toBe(false);
   });
 });
 
@@ -388,6 +526,8 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
   beforeEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    vi.mocked(prisma.claim.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValue([] as never);
   });
 
   it("renders NotificationBell for authenticated Navbar and hides it for guests", () => {
@@ -424,7 +564,7 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
     );
     expect(bellSource).not.toContain("setInterval");
     expect(bellSource).not.toContain("WebSocket");
-    expect(bellSource).toContain("pending incoming");
+    expect(bellSource).toContain("pendingActions");
     expect(bellSource).toContain("ownerUserId === userId");
     expect(navbarSource).toContain("key={user.id}");
 
@@ -498,12 +638,14 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
             type: "CONTACT_REQUEST_RECEIVED",
             domain: "MARKETPLACE_CONTACT",
             requestId: "creq_1",
+            claimId: null,
             listingId: "lst_1",
             listingTitle: "Study Lamp",
             listingStatus: "ACTIVE",
             viewerRole: "SELLER",
             actorName: "Ananya",
             requestStatus: "PENDING",
+            claimStatus: null,
             requiresAction: true,
             hasActiveDisclosure: false,
             occurredAt: "2026-11-28T14:00:00.000Z",
@@ -514,12 +656,14 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
             type: "CONTACT_DISCLOSURE_REVOKED",
             domain: "MARKETPLACE_CONTACT",
             requestId: "creq_2",
+            claimId: null,
             listingId: "lst_2",
             listingTitle: "Monitor",
             listingStatus: "ACTIVE",
             viewerRole: "BUYER",
             actorName: null,
             requestStatus: "ACCEPTED",
+            claimStatus: null,
             requiresAction: false,
             hasActiveDisclosure: false,
             occurredAt: null,
@@ -538,12 +682,14 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
       type: "CONTACT_REQUEST_ACCEPTED",
       domain: "MARKETPLACE_CONTACT",
       requestId: "creq_3",
+      claimId: null,
       listingId: "lst_3",
       listingTitle: "Bicycle",
       listingStatus: "ACTIVE",
       viewerRole: "BUYER",
       actorName: "Rohan",
       requestStatus: "ACCEPTED",
+      claimStatus: null,
       requiresAction: false,
       hasActiveDisclosure: true,
       occurredAt: null,
@@ -634,7 +780,7 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
     );
     expect(populatedHtml).toContain("Desk Lamp");
     expect(populatedHtml).toContain("New incoming contact request");
-    expect(populatedHtml).toContain("1 pending incoming");
+    expect(populatedHtml).toContain("1 pending action");
 
     // Sanitized error state
     vi.mocked(getCurrentUser).mockResolvedValueOnce({

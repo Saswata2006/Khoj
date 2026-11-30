@@ -16,10 +16,9 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
   },
   {
     title: "Lost & Found",
-    href: "/#lost-and-found",
-    badge: "Coming Soon",
+    href: "/lost-found",
     description:
-      "Report misplaced belongings and submit ownership claims to recover lost items.",
+      "Report misplaced belongings and browse found items across your community.",
   },
   {
     title: "How It Works",
@@ -41,7 +40,8 @@ export const FOOTER_NAV_SECTIONS = [
     links: [
       { title: "Browse Marketplace", href: "/marketplace", disabled: false },
       { title: "Sell an Item", href: "/marketplace/create", disabled: false },
-      { title: "Lost & Found", href: "/#lost-and-found", disabled: true },
+      { title: "Lost & Found", href: "/lost-found", disabled: false },
+      { title: "Report Lost / Found", href: "/lost-found/create", disabled: false },
       { title: "Trust & Safety", href: "/#security", disabled: false },
       { title: "How It Works", href: "/#how-it-works", disabled: false },
     ],

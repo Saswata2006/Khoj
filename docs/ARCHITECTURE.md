@@ -7,9 +7,9 @@
 ```mermaid
 flowchart TD
     subgraph Client["Client Tier (Premium Dark V2)"]
-        PublicUI["Public Routes (/marketplace, /marketplace/[id], /login, /verify)"]
-        ProtectedUI["Workspace Routes (/dashboard, /dashboard/listings, /dashboard/contact-requests, /dashboard/notifications, /profile, /admin)"]
-        BellUI["NotificationBell & Contact Disclosure Panels (in-memory reveal only)"]
+        PublicUI["Public Routes (/marketplace, /lost-found, item details, /login, /verify)"]
+        ProtectedUI["Workspace Routes (/dashboard/**, /profile, /admin)"]
+        BellUI["NotificationBell & Disclosure Panels (in-memory reveal only)"]
         AuthClient["Better Auth Client (src/lib/auth-client.ts)"]
     end
 
@@ -17,11 +17,12 @@ flowchart TD
         AuthRoutes["Better Auth Handler (/api/auth/[...all])"]
         MarketplaceAPI["Marketplace & Image APIs (/api/listings, /api/listings/[id]/images)"]
         ContactAPI["Contact Request & Disclosure APIs (/api/listings/[id]/contact-requests, /api/contact-requests/**)"]
+        ClaimAPI["Lost & Found, Claim & Recovery APIs (/api/lost-found/**, /api/claims/**)"]
         NotifAPI["Derived Notifications API (/api/notifications)"]
         ProfileAPI["Protected Profile API (/api/profile)"]
         HealthAPI["Health Check API (/api/health)"]
         AuthZ["Authorization Helpers (src/lib/authorization.ts)"]
-        CryptoMod["AES-256-GCM Disclosure Crypto (src/lib/contact-disclosure-crypto.ts)"]
+        CryptoMod["Domain-separated Marketplace & Claim AES-256-GCM Crypto"]
         ImageSanitizer["Sharp Decoder & Cloudinary Signer"]
         RateLimit["Atomic PostgreSQL Rate Limiter (src/lib/rate-limit.ts)"]
         EmailSvc["Nodemailer STARTTLS Service (src/lib/email.ts)"]
@@ -35,7 +36,7 @@ flowchart TD
     subgraph Persistence["Persistence & Media Tier"]
         NeonPooler["Neon Pooled Connection (DATABASE_URL)"]
         NeonDirect["Neon Direct Connection (DIRECT_URL)"]
-        PostgresTables[("users, sessions, accounts, verifications, rate_limits, listings, listing_images, contact_requests, contact_disclosures, claims, reports")]
+        PostgresTables[("users, auth, rate limits, listings/images, requests/disclosures, claims/claim_disclosures, reports")]
         CDN["Cloudinary CDN (khoj/<env>/listings/*)"]
     end
 
@@ -43,6 +44,7 @@ flowchart TD
     PublicUI --> MarketplaceAPI
     ProtectedUI --> AuthZ
     ProtectedUI --> ContactAPI
+    ProtectedUI --> ClaimAPI
     ProtectedUI --> NotifAPI
     BellUI --> NotifAPI
     BellUI --> ContactAPI
@@ -58,6 +60,10 @@ flowchart TD
     ContactAPI --> RateLimit
     ContactAPI --> CryptoMod
     ContactAPI --> PrismaClient
+    ClaimAPI --> AuthZ
+    ClaimAPI --> RateLimit
+    ClaimAPI --> CryptoMod
+    ClaimAPI --> PrismaClient
     NotifAPI --> AuthZ
     NotifAPI --> PrismaClient
     ProfileAPI --> AuthZ
@@ -77,7 +83,7 @@ flowchart TD
 - **Next.js 16 Cache Components:** Static shells prerender cleanly while request-time session checks (`headers()` via `getCurrentUser()` / `requireAdmin()`) run strictly inside `<Suspense>` boundaries on `/login`, `/verify`, `/dashboard`, `/dashboard/listings`, `/dashboard/contact-requests`, `/dashboard/notifications`, `/profile`, `/admin`, and auth-aware marketplace views.
 - **No Private Data Caching:** Private dashboards, contact requests, contact disclosures, and derived notifications never use `"use cache"`, and all sensitive endpoints emit strict `Cache-Control: no-store` headers.
 - **Premium Dark V2 Design System (`docs/DESIGN_SYSTEM.md`):** Built with Tailwind CSS v4 tokens (canvas `#09090B`, card `#111113`, surface `#141418`, elevated `#18181B`, border `#27272A`, emerald accent `#10B981` / `#34D399`, amber `#F59E0B`, crimson `#EF4444`, `.surface-specular`, `.price-tabular`), `Plus Jakarta Sans` / `Inter` / `JetBrains Mono` typography, shadcn/ui, Base UI, Motion, and Lucide icons.
-- **Workspace Navigation (`WorkspaceShell` & `WorkspaceNav`):** Persistent responsive navigation across `overview`, `listings`, `contact-requests` (with live `incomingPendingCount`), `notifications`, `profile`, and `admin`, paired with the global `Navbar` account menu and `NotificationBell`.
+- **Workspace Navigation (`WorkspaceShell` & `WorkspaceNav`):** Responsive navigation across Marketplace listings, Lost & Found reports, ownership claims, contact requests, notifications, profile, and protected admin entry points, paired with the account-isolated `NotificationBell`.
 
 ### 2.2 Authentication & Authorization (`src/lib/auth.ts`, `src/lib/authorization.ts`)
 - **Passwordless Email OTP:** Better Auth (`1.7.28`) with the `emailOTP` plugin (`otpLength: 6`, `expiresIn: 300`, `allowedAttempts: 3`, `storeOTP: "hashed"`, `resendStrategy: "rotate"`).
@@ -92,7 +98,7 @@ flowchart TD
 ### 2.4 Data Access Tier (`src/lib/prisma.ts`, `prisma/`)
 - **Server-Only Isolation:** Guarded by `import "server-only"`.
 - **Dual-URL Config:** `DATABASE_URL` (pooled runtime queries) in `src/lib/prisma.ts`; `DIRECT_URL` (CLI migrations) in `prisma.config.ts`.
-- **Applied Migrations (Development Neon Branch):** `20261126212211_init`, `20261127110932_add_authentication`, and `20261128210000_add_contact_disclosures` (verified on disposable branch `dev-phase-d4-disclosures`; production DB remains unmigrated pending KMS & QA prerequisites).
+- **Applied Migrations (Disposable Neon Branch):** All four migrations through `20261129210000_add_claim_disclosures` are applied and catalog-verified on `dev-phase-d4-disclosures`. Production remains unmigrated pending security and QA prerequisites.
 
 ### 2.5 Marketplace & Cloudinary Pipeline (`src/lib/services/listings.ts`, `src/lib/services/listing-images.ts`, `src/lib/image-sanitizer.ts`, `src/lib/cloudinary.ts`)
 - **Type Separation & Privacy:** Marketplace services enforce `type: "SALE"` (isolating `LOST`/`FOUND` for Day 6) and project strictly public seller attributes (`id`, `name`, `image`).
@@ -102,4 +108,10 @@ flowchart TD
 ### 2.6 Privacy-First Contact Requests, Encrypted Disclosures & Derived Notifications
 - **Contact Requests (`src/lib/services/contact-requests.ts`):** Seller-only/buyer-only scoped access, `PENDING`-only `Serializable` decision transitions, duplicate suppression via `@@unique([listingId, requesterId])`, and read-only client state recovery on ambiguous network errors (`submitContactRequest`, `submitContactDecision`, `revokeContactDisclosureAccess`).
 - **AES-256-GCM Disclosure (`src/lib/contact-disclosure-crypto.ts`):** Versioned 32-byte keys (`CONTACT_DISCLOSURE_KEYS` + `CONTACT_DISCLOSURE_ACTIVE_KEY_VERSION`), random 12-byte IV, 16-byte tag, and AAD binding `[protocolVersion, requestId, channel, buyerId, sellerId]`. Plaintext is decrypted only via `GET /api/contact-requests/[id]/contact-disclosure` (`no-store`) into transient React component memory and wiped on Hide, unmount, or revocation. Revocation monotonically clamps `revokedAt >= consentedAt` and nulls `encryptedValue`/`encryptionIv`/`encryptionTag`.
-- **Derived In-App Notifications (`src/lib/services/notifications.ts`, `NotificationBell.tsx`):** Synthesizes recent contact-request lifecycle events without adding persistent unread read-state columns; bounds source queries at 250 rows per direction, uses pending incoming request count as the bell badge, and scopes client bell state strictly by `ownerUserId === userId` (`key={user.id}`).
+- **Derived In-App Notifications (`src/lib/services/notifications.ts`, `NotificationBell.tsx`):** Synthesizes Marketplace and claim lifecycle activity without persistent unread state, uses separate pending-action counts, independently bounds each source at 250 rows, and scopes client state strictly to the authenticated account.
+
+### 2.7 Lost & Found, Ownership Claims & Encrypted Recovery
+- **Lost & Found (`src/lib/services/lost-found.ts`):** Strict LOST/FOUND validation and SALE isolation, public privacy projections, owner-only active edits, explicit RESOLVED/REMOVED transitions, and shared sanitized Cloudinary image controls.
+- **Claims (`src/lib/services/claims.ts`):** Summary DTOs exclude evidence; only participant-authorized detail reads return `Claim.proof`. Reporter-only Serializable decisions populate nullable `decidedAt`, reject competing pending claims atomically, and rely on the database partial unique index for one approval per listing.
+- **Recovery (`src/lib/services/claim-disclosures.ts`):** Finder-only optional consent, separate versioned claim keys and AAD domain, participant-only reveal, seven-day database-time expiry, one-shot semantics, terminal erasure, and bounded `FOR UPDATE SKIP LOCKED` cleanup. Listing/claim/disclosure mutation paths use reviewed lock ordering.
+- **Production blocker:** `Claim.proof` remains plaintext at the database-column level. Day 7 must implement a separately keyed staged encryption/backfill/plaintext-erasure process before real evidence is collected.

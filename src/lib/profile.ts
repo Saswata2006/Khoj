@@ -125,8 +125,13 @@ export async function getDashboardSummary(
 ): Promise<DashboardSummary | null> {
   const [profile, listings, claims, contactRequests] = await Promise.all([
     getSafeUserProfile(userId),
-    prisma.listing.count({ where: { userId } }),
-    prisma.claim.count({ where: { claimantId: userId } }),
+    prisma.listing.count({ where: { userId, type: "SALE" } }),
+    prisma.claim.count({
+      where: {
+        claimantId: userId,
+        listing: { type: "FOUND" },
+      },
+    }),
     prisma.contactRequest.count({
       where: {
         OR: [

@@ -31,6 +31,33 @@ export const CONTACT_REQUEST_IP_MAX_PER_HOUR = 25;
 /** Maximum private contact disclosure retrievals per hour per participant. */
 export const CONTACT_DISCLOSURE_ACCESS_MAX_PER_HOUR = 60;
 
+/** Maximum Lost & Found posts per hour per authenticated user. */
+export const LOST_FOUND_CREATE_MAX_PER_HOUR = 15;
+
+/** Minimum seconds between Lost & Found post creations by the same user. */
+export const LOST_FOUND_CREATE_COOLDOWN_SECONDS = 15;
+
+/** Maximum Lost & Found posts per hour per IP address. */
+export const LOST_FOUND_CREATE_IP_MAX_PER_HOUR = 30;
+
+/** Maximum ownership claims submitted per hour per authenticated user. */
+export const CLAIM_CREATE_MAX_PER_HOUR = 10;
+
+/** Minimum seconds between ownership claim submissions by the same user. */
+export const CLAIM_CREATE_COOLDOWN_SECONDS = 15;
+
+/** Maximum ownership claims submitted per hour per IP address. */
+export const CLAIM_CREATE_IP_MAX_PER_HOUR = 25;
+
+/** Maximum claim recovery contact disclosures created per finder per hour. */
+export const CLAIM_DISCLOSURE_CREATE_MAX_PER_HOUR = 10;
+
+/** Minimum seconds between claim recovery disclosure creation attempts. */
+export const CLAIM_DISCLOSURE_CREATE_COOLDOWN_SECONDS = 10;
+
+/** Maximum private claim contact reveals per participant per hour. */
+export const CLAIM_DISCLOSURE_ACCESS_MAX_PER_HOUR = 60;
+
 const HOURLY_WINDOW_SECONDS = 60 * 60;
 const MS_PER_SECOND = 1000;
 
@@ -260,6 +287,83 @@ export async function checkContactDisclosureAccessRateLimit(
   return consumeRateLimit(`contact:disclosure:user:${userId}`, {
     windowSeconds: HOURLY_WINDOW_SECONDS,
     max: CONTACT_DISCLOSURE_ACCESS_MAX_PER_HOUR,
+  });
+}
+
+/**
+ * Checks and enforces per-user Lost & Found post creation anti-spam rate limits:
+ * - 15-second cooldown between posts
+ * - Maximum 15 Lost & Found posts per hour per user
+ */
+export async function checkLostFoundCreateUserRateLimit(
+  userId: string
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`lost-found:create:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: LOST_FOUND_CREATE_MAX_PER_HOUR,
+    cooldownSeconds: LOST_FOUND_CREATE_COOLDOWN_SECONDS,
+  });
+}
+
+/**
+ * Checks and enforces per-IP Lost & Found post creation anti-spam rate limits:
+ * - Maximum 30 Lost & Found posts per hour per IP
+ */
+export async function checkLostFoundCreateIpRateLimit(
+  ip: string | null | undefined
+): Promise<RateLimitResult> {
+  if (!ip) return { allowed: true, retryAfterSeconds: 0 };
+  return consumeRateLimit(`lost-found:create:ip:${ip}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: LOST_FOUND_CREATE_IP_MAX_PER_HOUR,
+  });
+}
+
+/**
+ * Checks and enforces per-user ownership claim anti-spam rate limits:
+ * - 15-second cooldown between submissions
+ * - Maximum 10 ownership claims per hour per user
+ */
+export async function checkClaimCreateUserRateLimit(
+  userId: string
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`claim:create:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CLAIM_CREATE_MAX_PER_HOUR,
+    cooldownSeconds: CLAIM_CREATE_COOLDOWN_SECONDS,
+  });
+}
+
+/**
+ * Checks and enforces per-IP ownership claim anti-spam rate limits:
+ * - Maximum 25 ownership claims per hour per IP
+ */
+export async function checkClaimCreateIpRateLimit(
+  ip: string | null | undefined
+): Promise<RateLimitResult> {
+  if (!ip) return { allowed: true, retryAfterSeconds: 0 };
+  return consumeRateLimit(`claim:create:ip:${ip}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CLAIM_CREATE_IP_MAX_PER_HOUR,
+  });
+}
+
+export async function checkClaimDisclosureCreateRateLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`claim:disclosure:create:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CLAIM_DISCLOSURE_CREATE_MAX_PER_HOUR,
+    cooldownSeconds: CLAIM_DISCLOSURE_CREATE_COOLDOWN_SECONDS,
+  });
+}
+
+export async function checkClaimDisclosureAccessRateLimit(
+  userId: string,
+): Promise<RateLimitResult> {
+  return consumeRateLimit(`claim:disclosure:reveal:user:${userId}`, {
+    windowSeconds: HOURLY_WINDOW_SECONDS,
+    max: CLAIM_DISCLOSURE_ACCESS_MAX_PER_HOUR,
   });
 }
 

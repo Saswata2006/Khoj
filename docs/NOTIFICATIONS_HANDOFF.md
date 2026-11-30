@@ -1,6 +1,6 @@
-# Khoj — Day 5 Phase E1: In-App Notifications & Derived Activity Feed
+# Khoj — In-App Notifications & Derived Activity Feed
 
-**Status:** Implemented locally on `feat/day-5-contact-requests`
+**Status:** Marketplace events and Day 6 claim events implemented locally on `feat/day-6-lost-and-found`
 **Database Migration Applied:** None (`prisma/schema.prisma` unchanged in Phase E1)
 **Feed Mode:** `DERIVED_ACTIVITY` (no persistent `notifications` table or unread state yet)
 
@@ -100,3 +100,40 @@ CREATE INDEX "notifications_entity_idx"
 ```
 
 Note: Store zero plaintext contact channels or private emails inside persisted notification rows; keep entity references plus display metadata only.
+
+---
+
+## 6. Day 6 Phase D3 — Ownership Claim Notifications
+
+Phase D3 extends the same `DERIVED_ACTIVITY` feed without adding a notifications table or unread state.
+
+Implemented events and authoritative timestamps:
+
+- `LOST_FOUND_CLAIM_SUBMITTED` → found-item reporter, from `Claim.createdAt`.
+- `LOST_FOUND_CLAIM_APPROVED` → approved claimant, from nullable `Claim.decidedAt`.
+- `LOST_FOUND_CLAIM_REJECTED` → rejected claimant, from nullable `Claim.decidedAt`; this naturally includes pending competing claims atomically rejected during another approval.
+- `LOST_FOUND_CONTACT_SHARED` → approved claimant, from `ClaimDisclosure.consentedAt`. The event can remain in history while `hasActiveDisclosure` becomes false after expiry, revocation, or listing closure.
+
+Historical terminal claims with no `decidedAt` retain `occurredAt: null` and render `Date unavailable`. No `updatedAt` substitution is used.
+
+`LOST_FOUND_CONTACT_REVOKED` remains reserved because the current `revokedAt` represents explicit finder revocation, bounded expiry cleanup, and automatic listing closure; the schema cannot safely attribute all cases to the finder. `LOST_FOUND_ITEM_RESOLVED` remains reserved because `Listing` has no dedicated resolution timestamp and `updatedAt` is not reliable event history.
+
+### Authorization and privacy
+
+- Finder queries are scoped through `listing.userId = viewer` and `listing.type = FOUND`.
+- Claimant decision and disclosure queries are scoped through `claimantId = viewer`; unrelated users cannot enter the derived result set.
+- Explicit Prisma projections exclude `Claim.proof`, contact plaintext, encrypted payload, IV, authentication tag, key version, authentication email, and private profile fields.
+- Claim disclosure activity projects only consent/expiry/revocation metadata and public participant/listing identity. It never projects the contact channel or value.
+- API responses remain `Cache-Control: no-store`; bell state remains keyed to the authenticated user and uses abortable requests.
+
+### Counts, UI, and bounded history
+
+The response retains `pendingIncomingCount` for compatibility and adds `pendingActions` with separate `marketplaceContactRequests`, `ownershipClaims`, and combined `total`. Ownership claim actions reuse `getClaimCounts`, so only pending claims on active found listings with no approved claim count as actionable; historical pending claims on closed listings do not.
+
+The bell labels the combined badge as pending actions, links to both contact requests and claims, and includes both domains. `/dashboard/notifications` now has a functional Lost & Found category, event-specific presentation, and safe links into the correct incoming/outgoing `/dashboard/claims` tab.
+
+Each source is independently capped at 250 newest rows. Claim submissions, terminal decisions, and disclosures use separate bounded queries, preventing older records in one source from consuming another source's window. Pagination covers the merged bounded window, not an unbounded historical ledger; use the claims and contact-request dashboards for older records.
+
+### D3 verification (30 November 2026)
+
+Phase D3 initially passed 313 tests across 28 files. Phase E adds two focused security regressions, bringing the suite to 315 tests across the same 28 files. Final isolated build and CI results are recorded in `docs/CODEX_HANDOVER.md`; no database connection, migration, email, message, or upload is part of automated verification.

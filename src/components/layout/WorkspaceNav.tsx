@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   Bell,
+  Compass,
   LayoutDashboard,
   MessageSquare,
   Package,
@@ -14,6 +15,8 @@ export interface WorkspaceNavProps {
   active:
     | "overview"
     | "listings"
+    | "lost-found"
+    | "claims"
     | "contact-requests"
     | "notifications"
     | "profile"
@@ -39,6 +42,18 @@ export function WorkspaceNav({
       href: "/dashboard/listings",
       label: "My Listings",
       icon: Package,
+    },
+    {
+      key: "lost-found" as const,
+      href: "/dashboard/lost-found",
+      label: "My Lost & Found",
+      icon: Compass,
+    },
+    {
+      key: "claims" as const,
+      href: "/dashboard/claims",
+      label: "Ownership Claims",
+      icon: Shield,
     },
     {
       key: "contact-requests" as const,

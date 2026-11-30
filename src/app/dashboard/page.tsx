@@ -1,3 +1,4 @@
+import { getClaimCounts } from "@/lib/services/claims";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -19,6 +20,7 @@ import {
 import { getCurrentUser } from "@/lib/authorization";
 import { getDashboardSummary } from "@/lib/profile";
 import { getContactRequestCounts } from "@/lib/services/contact-requests";
+import { getUserLostAndFoundCounts } from "@/lib/services/lost-found";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
@@ -46,15 +48,24 @@ async function DashboardContent() {
     redirect("/login?redirectTo=/dashboard");
   }
 
-  const [summary, contactRequestCounts] = await Promise.all([
+  const [summary, contactRequestCounts, lostAndFoundCounts, claimCounts] = await Promise.all([
     getDashboardSummary(user.id),
     getContactRequestCounts(user.id),
+    getUserLostAndFoundCounts(user.id).catch(() => null),
+    getClaimCounts(user.id).catch(() => null),
   ]);
   if (!summary) {
     redirect("/login?redirectTo=/dashboard");
   }
 
   const { profile, completion, counts } = summary;
+  const safeLostFoundCounts = lostAndFoundCounts ?? {
+    lostTotal: 0,
+    foundTotal: 0,
+    activeTotal: 0,
+    resolvedTotal: 0,
+    total: 0,
+  };
   const trimmedName = profile.name?.trim() || "";
   const welcomeHeading = trimmedName
     ? `Welcome back, ${trimmedName}`
@@ -153,14 +164,22 @@ async function DashboardContent() {
               </div>
             </div>
 
-            {/* Real DB Count Strip (Honest Metrics Only) */}
-            <div className="relative mt-6 grid grid-cols-3 gap-3 border-t border-[#27272A] pt-5">
+            {/* Real DB Count Strip (Honest Separated Metrics Only) */}
+            <div className="relative mt-6 grid grid-cols-2 gap-3 border-t border-[#27272A] pt-5 sm:grid-cols-4">
               <div className="rounded-xl border border-[#27272A] bg-[#18181B]/70 px-3.5 py-2.5">
                 <p className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                  Listings
+                  Marketplace
                 </p>
                 <p className="mt-0.5 font-heading text-xl font-semibold text-[#FAFAFA] price-tabular">
                   {counts.listings}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#27272A] bg-[#18181B]/70 px-3.5 py-2.5">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
+                  Lost &amp; Found
+                </p>
+                <p className="mt-0.5 font-heading text-xl font-semibold text-[#FAFAFA] price-tabular">
+                  {safeLostFoundCounts.total}
                 </p>
               </div>
               <div className="rounded-xl border border-[#27272A] bg-[#18181B]/70 px-3.5 py-2.5">
@@ -176,7 +195,7 @@ async function DashboardContent() {
                   Claims
                 </p>
                 <p className="mt-0.5 font-heading text-xl font-semibold text-[#FAFAFA] price-tabular">
-                  {counts.claims}
+                  {claimCounts?.total ?? "—"}
                 </p>
               </div>
             </div>
@@ -356,38 +375,55 @@ async function DashboardContent() {
               </CardContent>
             </Card>
 
-            {/* Lost & Found Claims */}
+            {/* Lost & Found Posts & Upcoming Claims */}
             <Card className="border-[#27272A] bg-[#111113]">
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base font-semibold flex items-center gap-2">
                     <HandHelping className="h-4 w-4 text-[#FBBF24]" />
-                    <span>Lost &amp; Found Claims</span>
+                    <span>Lost &amp; Found</span>
                   </CardTitle>
-                  <Badge variant="warning" className="text-[10px]">
-                    Launching Next
+                  <Badge variant="accent" className="text-[10px]">
+                    {safeLostFoundCounts.total} Posts
                   </Badge>
                 </div>
                 <CardDescription>
-                  Ownership verification requests for recovered belongings.
+                  Manage your reports and review private ownership claims.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="rounded-xl border border-dashed border-[#27272A] bg-[#18181B]/60 p-5 text-center space-y-2.5">
-                  <div className="flex items-center justify-center gap-1.5 text-sm font-medium text-[#FAFAFA]">
-                    <Search className="h-3.5 w-3.5 text-[#FBBF24]" />
-                    <span>No claims submitted</span>
+                <div className="rounded-xl border border-[#27272A] bg-[#18181B]/60 p-5 text-center space-y-2.5">
+                  <p className="text-sm font-medium text-[#FAFAFA]">
+                    {safeLostFoundCounts.total > 0
+                      ? `${safeLostFoundCounts.lostTotal} lost · ${safeLostFoundCounts.foundTotal} found · ${safeLostFoundCounts.resolvedTotal} resolved`
+                      : "No Lost & Found posts yet"}
+                  </p>
+                  <p className="text-xs text-[#A1A1AA]">
+                    <Link href="/dashboard/claims" className="text-emerald-400 underline">Review ownership claims</Link>
+                    {claimCounts && ` · ${claimCounts.incomingPending} awaiting review`}
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <Link
+                      href="/dashboard/lost-found"
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "xs" }),
+                        "inline-flex items-center gap-1.5"
+                      )}
+                    >
+                      <Search className="h-3 w-3 text-[#FBBF24]" />
+                      <span>Manage Lost &amp; Found</span>
+                    </Link>
+                    <Link
+                      href="/lost-found"
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "xs" }),
+                        "inline-flex items-center gap-1.5"
+                      )}
+                    >
+                      <Sparkles className="h-3 w-3 text-[#10B981]" />
+                      <span>Browse Board</span>
+                    </Link>
                   </div>
-                  <Link
-                    href="/#lost-and-found"
-                    className={cn(
-                      buttonVariants({ variant: "outline", size: "xs" }),
-                      "inline-flex items-center gap-1.5"
-                    )}
-                  >
-                    <Sparkles className="h-3 w-3 text-[#FBBF24]" />
-                    <span>View Lost &amp; Found Preview</span>
-                  </Link>
                 </div>
               </CardContent>
             </Card>

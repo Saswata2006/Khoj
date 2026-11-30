@@ -232,8 +232,11 @@ model Claim {
   claimant   User        @relation(fields: [claimantId], references: [id], onDelete: Cascade)
   proof      String      @db.Text
   status     ClaimStatus @default(PENDING)
+  decidedAt  DateTime?
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
+
+  disclosure ClaimDisclosure?
 
   // Prevent duplicate claims from the same user on the same listing
   @@unique([listingId, claimantId])
@@ -241,6 +244,28 @@ model Claim {
   @@index([claimantId])
   @@index([status])
   @@map("claims")
+}
+
+/// Finder-consented, claim-specific recovery contact disclosure.
+/// Ciphertext is erased after revocation, expiry cleanup, or listing closure.
+model ClaimDisclosure {
+  id                   String         @id @default(cuid())
+  claimId              String         @unique
+  claim                Claim          @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  channel              ContactChannel
+  encryptedValue       Bytes?
+  encryptionIv         Bytes?
+  encryptionTag        Bytes?
+  encryptionKeyVersion Int
+  consentedAt          DateTime
+  expiresAt            DateTime
+  revokedAt            DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  @@index([revokedAt])
+  @@index([expiresAt])
+  @@map("claim_disclosures")
 }
 
 /// Contact detail requests from prospective buyers to listing owners.

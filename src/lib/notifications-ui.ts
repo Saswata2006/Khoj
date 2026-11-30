@@ -92,6 +92,57 @@ export function describeNotificationActivity(
 ): PresentedNotificationActivity {
   const timestampLabel = formatNotificationTimestamp(item.occurredAt);
 
+  if (item.type === "LOST_FOUND_CLAIM_SUBMITTED") {
+    const claimant = item.actorName?.trim() || "A campus member";
+    return {
+      title: "New ownership claim",
+      summary: `${claimant} submitted a claim for "${item.listingTitle}".`,
+      statusLabel: item.requiresAction ? "Needs review" : "Claim received",
+      tone: item.requiresAction ? "warning" : "neutral",
+      actionLabel: item.requiresAction ? "Review claim" : "View claim",
+      timestampLabel,
+    };
+  }
+
+  const finder = item.actorName?.trim() || "The finder";
+
+  if (item.type === "LOST_FOUND_CLAIM_APPROVED") {
+    return {
+      title: "Ownership claim approved",
+      summary: `${finder} approved your claim for "${item.listingTitle}".`,
+      statusLabel: "Approved",
+      tone: "accent",
+      actionLabel: "View approved claim",
+      timestampLabel,
+    };
+  }
+
+  if (item.type === "LOST_FOUND_CLAIM_REJECTED") {
+    return {
+      title: "Ownership claim declined",
+      summary: `${finder} declined your claim for "${item.listingTitle}".`,
+      statusLabel: "Declined",
+      tone: "destructive",
+      actionLabel: "View claim",
+      timestampLabel,
+    };
+  }
+
+  if (item.type === "LOST_FOUND_CONTACT_SHARED") {
+    return {
+      title: "Recovery contact shared",
+      summary: item.hasActiveDisclosure
+        ? `${finder} shared recovery contact details for "${item.listingTitle}".`
+        : `Recovery contact access for "${item.listingTitle}" is no longer available.`,
+      statusLabel: item.hasActiveDisclosure ? "Available" : "Unavailable",
+      tone: item.hasActiveDisclosure ? "accent" : "neutral",
+      actionLabel: item.hasActiveDisclosure
+        ? "Reveal contact"
+        : "View recovery status",
+      timestampLabel,
+    };
+  }
+
   if (item.type === "CONTACT_REQUEST_RECEIVED") {
     const buyer = item.actorName?.trim() || "A campus buyer";
     const statusLabel = item.requiresAction

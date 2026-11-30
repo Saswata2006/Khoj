@@ -4,7 +4,10 @@ import {
   CheckCircle2,
   Clock3,
   Inbox,
+  PackageCheck,
+  ShieldCheck,
   ShieldOff,
+  UserCheck,
   XCircle,
 } from "lucide-react";
 import type { NotificationActivityItemDTO } from "@/lib/notifications/registry";
@@ -19,6 +22,24 @@ interface NotificationFeedListProps {
 }
 
 function EventIcon({ type }: { type: NotificationActivityItemDTO["type"] }) {
+  if (type === "LOST_FOUND_CLAIM_SUBMITTED") {
+    return (
+      <UserCheck className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
+    );
+  }
+  if (type === "LOST_FOUND_CLAIM_APPROVED") {
+    return (
+      <PackageCheck className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+    );
+  }
+  if (type === "LOST_FOUND_CONTACT_SHARED") {
+    return (
+      <ShieldCheck className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
+    );
+  }
+  if (type === "LOST_FOUND_CLAIM_REJECTED") {
+    return <XCircle className="h-4 w-4 text-[#FCA5A5]" aria-hidden="true" />;
+  }
   if (type === "CONTACT_REQUEST_RECEIVED") {
     return <Inbox className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />;
   }
@@ -62,7 +83,7 @@ export function NotificationFeedList({
   return (
     <ul
       className={cn(isCompact ? "space-y-1" : "space-y-3")}
-      aria-label="Recent marketplace activity"
+      aria-label="Recent account activity"
     >
       {items.map((item) => {
         const presented = describeNotificationActivity(item);

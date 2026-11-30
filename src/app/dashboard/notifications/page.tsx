@@ -9,6 +9,7 @@ import {
   Bell,
   Inbox,
   MessageSquare,
+  PackageSearch,
 } from "lucide-react";
 import { getCurrentUser } from "@/lib/authorization";
 import { getUserNotifications } from "@/lib/services/notifications";
@@ -33,7 +34,7 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Notifications — Khoj",
   description:
-    "View recent activity derived from your incoming and sent contact requests.",
+    "View recent marketplace contact and lost-and-found claim activity.",
 };
 
 interface NotificationsPageProps {
@@ -49,6 +50,7 @@ const CATEGORY_TABS: Array<{
 }> = [
   { value: "ALL", label: "All activity" },
   { value: "CONTACT_REQUESTS", label: "Contact requests" },
+  { value: "LOST_AND_FOUND", label: "Lost & Found" },
 ];
 
 function NotificationsPagination({
@@ -102,7 +104,7 @@ function NotificationsPagination({
   );
 }
 
-export async function NotificationsContent({
+async function NotificationsContent({
   searchParams,
 }: NotificationsPageProps) {
   const user = await getCurrentUser();
@@ -128,7 +130,13 @@ export async function NotificationsContent({
   }
 
   const notifications = feed?.notifications ?? [];
-  const pendingIncomingCount = feed?.pendingIncomingCount ?? 0;
+  const pendingIncomingCount =
+    feed?.pendingActions?.total ?? feed?.pendingIncomingCount ?? 0;
+  const pendingActions = feed?.pendingActions ?? {
+    marketplaceContactRequests: 0,
+    ownershipClaims: 0,
+    total: pendingIncomingCount,
+  };
   const safeCounts = feed?.counts ?? {
     incomingPending: 0,
     incomingTotal: 0,
@@ -136,6 +144,9 @@ export async function NotificationsContent({
     outgoingAccepted: 0,
     outgoingTotal: 0,
     total: 0,
+    incomingClaimsPending: 0,
+    incomingClaimsTotal: 0,
+    outgoingClaimsTotal: 0,
   };
   const pagination = feed?.pagination ?? {
     page: state.page,
@@ -176,7 +187,8 @@ export async function NotificationsContent({
                   <span>Derived activity feed</span>
                   {pendingIncomingCount > 0 && (
                     <Badge variant="warning">
-                      {pendingIncomingCount} pending incoming
+                      {pendingIncomingCount} pending{" "}
+                      {pendingIncomingCount === 1 ? "action" : "actions"}
                     </Badge>
                   )}
                 </div>
@@ -184,12 +196,11 @@ export async function NotificationsContent({
                   Notifications
                 </h1>
                 <p className="max-w-2xl text-sm leading-relaxed text-[#A1A1AA]">
-                  Recent updates derived directly from your incoming buyer
-                  requests, accepted inquiries, declined requests, and revoked
-                  contact shares. The navbar badge reflects pending incoming
-                  requests awaiting your reply rather than unread read-state.
+                  Recent updates derived from marketplace contact requests and
+                  lost-and-found ownership claims. The badge reflects actions
+                  awaiting your response rather than unread read-state.
                 </p>
-                <div className="pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                   <Link
                     href="/dashboard/contact-requests"
                     className={cn(
@@ -200,14 +211,24 @@ export async function NotificationsContent({
                     <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Manage Contact Requests</span>
                   </Link>
+                  <Link
+                    href="/dashboard/claims"
+                    className={cn(
+                      buttonVariants({ variant: "outline", size: "sm" }),
+                      "inline-flex items-center gap-1.5"
+                    )}
+                  >
+                    <PackageSearch className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Manage Ownership Claims</span>
+                  </Link>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:min-w-[400px]">
                 {[
-                  ["Pending incoming", safeCounts.incomingPending],
-                  ["Incoming total", safeCounts.incomingTotal],
-                  ["Sent accepted", safeCounts.outgoingAccepted],
+                  ["Contact actions", pendingActions.marketplaceContactRequests],
+                  ["Claim actions", pendingActions.ownershipClaims],
+                  ["Claims received", safeCounts.incomingClaimsTotal],
                   ["Activity events", pagination.total],
                 ].map(([label, value]) => (
                   <div
@@ -256,7 +277,7 @@ export async function NotificationsContent({
               </nav>
 
               <p className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                Lost &amp; Found and moderation alerts join in later milestones
+                Moderation alerts remain reserved for a later milestone
               </p>
             </div>
 
@@ -286,8 +307,8 @@ export async function NotificationsContent({
                   No activity notifications yet
                 </h2>
                 <p className="mx-auto mt-1 max-w-md text-sm text-[#A1A1AA]">
-                  When buyers inquire about your marketplace listings or sellers
-                  respond to requests you have sent, updates will appear here.
+                  Marketplace inquiries, seller replies, and ownership claim
+                  updates will appear here.
                 </p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
                   <Link
@@ -301,6 +322,15 @@ export async function NotificationsContent({
                     className={buttonVariants({ variant: "accent", size: "sm" })}
                   >
                     Open Contact Requests
+                  </Link>
+                  <Link
+                    href="/dashboard/claims"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    Open Ownership Claims
                   </Link>
                 </div>
               </div>

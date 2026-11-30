@@ -65,6 +65,27 @@ async function tryDeleteRemoteAsset(
   }
 }
 
+interface ListingEditablePolicy {
+  allowedTypes: ReadonlyArray<"SALE" | "LOST" | "FOUND">;
+  notFoundMessage: string;
+  forbiddenMessage: string;
+  inactiveMessage: string;
+}
+
+const MARKETPLACE_IMAGE_POLICY: ListingEditablePolicy = {
+  allowedTypes: ["SALE"],
+  notFoundMessage: "Marketplace listing not found.",
+  forbiddenMessage: "You do not have permission to modify images for this listing.",
+  inactiveMessage: "Images can only be modified on active marketplace listings.",
+};
+
+const LOST_FOUND_IMAGE_POLICY: ListingEditablePolicy = {
+  allowedTypes: ["LOST", "FOUND"],
+  notFoundMessage: "Lost & Found post not found.",
+  forbiddenMessage: "You do not have permission to modify images for this post.",
+  inactiveMessage: "Images can only be modified on active Lost & Found posts.",
+};
+
 function assertListingEditable(
   listing: {
     id: string;
@@ -72,40 +93,34 @@ function assertListingEditable(
     type: string;
     status: string;
   } | null,
-  userId: string
+  userId: string,
+  policy: ListingEditablePolicy
 ): asserts listing is {
   id: string;
   userId: string;
-  type: "SALE";
+  type: "SALE" | "LOST" | "FOUND";
   status: "ACTIVE";
 } {
-  if (!listing || listing.type !== "SALE") {
-    throw new ListingServiceError("Marketplace listing not found.", 404);
+  if (
+    !listing ||
+    !(policy.allowedTypes as readonly string[]).includes(listing.type)
+  ) {
+    throw new ListingServiceError(policy.notFoundMessage, 404);
   }
   if (listing.userId !== userId) {
-    throw new ListingServiceError(
-      "You do not have permission to modify images for this listing.",
-      403
-    );
+    throw new ListingServiceError(policy.forbiddenMessage, 403);
   }
   if (listing.status !== "ACTIVE") {
-    throw new ListingServiceError(
-      "Images can only be modified on active marketplace listings.",
-      409
-    );
+    throw new ListingServiceError(policy.inactiveMessage, 409);
   }
 }
 
-/**
- * Validates, decodes, strips metadata, and uploads one marketplace image to
- * Cloudinary, then persists the `ListingImage` record atomically inside a
- * Serializable transaction.
- */
-export async function uploadImageToOwnedListing(
+async function uploadImageWithPolicy(
   rawListingId: string,
   userId: string,
   bytes: Uint8Array,
-  declaredMimeType?: string
+  declaredMimeType: string | undefined,
+  policy: ListingEditablePolicy
 ): Promise<PublicListingImage> {
   const listingId = listingIdSchema.parse(rawListingId);
 
@@ -127,7 +142,7 @@ export async function uploadImageToOwnedListing(
     },
   });
 
-  assertListingEditable(preflight, userId);
+  assertListingEditable(preflight, userId, policy);
 
   if (preflight._count.images >= MAX_IMAGES_PER_LISTING) {
     throw new ListingServiceError(
@@ -147,7 +162,7 @@ export async function uploadImageToOwnedListing(
         select: { id: true, userId: true, type: true, status: true },
       });
 
-      assertListingEditable(current, userId);
+      assertListingEditable(current, userId, policy);
 
       const imageCount = await tx.listingImage.count({
         where: { listingId },
@@ -181,20 +196,11 @@ export async function uploadImageToOwnedListing(
   }
 }
 
-export interface DeleteListingImageResult {
-  id: string;
-  remoteCleanupPending: boolean;
-}
-
-/**
- * Deletes an image belonging to an owned active marketplace listing.
- * Enforces both listing ownership and cross-listing image containment before
- * deleting the Cloudinary asset within the active environment namespace.
- */
-export async function deleteImageFromOwnedListing(
+async function deleteImageWithPolicy(
   rawListingId: string,
   rawImageId: string,
-  userId: string
+  userId: string,
+  policy: ListingEditablePolicy
 ): Promise<DeleteListingImageResult> {
   const listingId = listingIdSchema.parse(rawListingId);
   const imageId = listingIdSchema.parse(rawImageId);
@@ -205,7 +211,7 @@ export async function deleteImageFromOwnedListing(
       select: { id: true, userId: true, type: true, status: true },
     });
 
-    assertListingEditable(listing, userId);
+    assertListingEditable(listing, userId, policy);
 
     // Explicitly scope lookup to both imageId AND listingId to block IDOR/cross-listing deletes
     const image = await tx.listingImage.findFirst({
@@ -241,4 +247,79 @@ export async function deleteImageFromOwnedListing(
     id: deletedRecord.id,
     remoteCleanupPending: !remoteDeleted,
   };
+}
+
+/**
+ * Validates, decodes, strips metadata, and uploads one marketplace (`SALE`)
+ * image to Cloudinary, then persists the `ListingImage` record atomically.
+ */
+export async function uploadImageToOwnedListing(
+  rawListingId: string,
+  userId: string,
+  bytes: Uint8Array,
+  declaredMimeType?: string
+): Promise<PublicListingImage> {
+  return uploadImageWithPolicy(
+    rawListingId,
+    userId,
+    bytes,
+    declaredMimeType,
+    MARKETPLACE_IMAGE_POLICY
+  );
+}
+
+/**
+ * Validates, decodes, strips metadata, and uploads one Lost & Found (`LOST`|`FOUND`)
+ * image to Cloudinary, then persists the `ListingImage` record atomically.
+ */
+export async function uploadImageToOwnedLostFoundPost(
+  rawListingId: string,
+  userId: string,
+  bytes: Uint8Array,
+  declaredMimeType?: string
+): Promise<PublicListingImage> {
+  return uploadImageWithPolicy(
+    rawListingId,
+    userId,
+    bytes,
+    declaredMimeType,
+    LOST_FOUND_IMAGE_POLICY
+  );
+}
+
+export interface DeleteListingImageResult {
+  id: string;
+  remoteCleanupPending: boolean;
+}
+
+/**
+ * Deletes an image belonging to an owned active marketplace (`SALE`) listing.
+ */
+export async function deleteImageFromOwnedListing(
+  rawListingId: string,
+  rawImageId: string,
+  userId: string
+): Promise<DeleteListingImageResult> {
+  return deleteImageWithPolicy(
+    rawListingId,
+    rawImageId,
+    userId,
+    MARKETPLACE_IMAGE_POLICY
+  );
+}
+
+/**
+ * Deletes an image belonging to an owned active Lost & Found (`LOST`|`FOUND`) post.
+ */
+export async function deleteImageFromOwnedLostFoundPost(
+  rawListingId: string,
+  rawImageId: string,
+  userId: string
+): Promise<DeleteListingImageResult> {
+  return deleteImageWithPolicy(
+    rawListingId,
+    rawImageId,
+    userId,
+    LOST_FOUND_IMAGE_POLICY
+  );
 }

@@ -164,10 +164,11 @@ export function NotificationBell({
     };
   }, [isOpen, setOpen]);
 
-  const pendingIncomingCount = feed?.pendingIncomingCount ?? 0;
+  const pendingIncomingCount =
+    feed?.pendingActions?.total ?? feed?.pendingIncomingCount ?? 0;
   const triggerAriaLabel =
     pendingIncomingCount > 0
-      ? `Notifications, ${pendingIncomingCount} pending incoming ${pendingIncomingCount === 1 ? "request" : "requests"}`
+      ? `Notifications, ${pendingIncomingCount} pending ${pendingIncomingCount === 1 ? "action" : "actions"}`
       : "Notifications";
 
   const handleToggle = () => {
@@ -189,7 +190,7 @@ export function NotificationBell({
         aria-label={triggerAriaLabel}
         title={
           pendingIncomingCount > 0
-            ? `${pendingIncomingCount} pending incoming ${pendingIncomingCount === 1 ? "request" : "requests"}`
+            ? `${pendingIncomingCount} pending ${pendingIncomingCount === 1 ? "action" : "actions"}`
             : "Activity notifications"
         }
         className={cn(
@@ -212,7 +213,7 @@ export function NotificationBell({
         <div
           id={panelId}
           role="dialog"
-          aria-label="Recent marketplace activity"
+          aria-label="Recent account activity"
           className="absolute right-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 origin-top-right rounded-2xl border border-[#27272A] bg-[#141418] p-3 shadow-2xl surface-specular z-50"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[#27272A] pb-2.5">
@@ -223,12 +224,13 @@ export function NotificationBell({
                 </h2>
                 {pendingIncomingCount > 0 && (
                   <span className="rounded-full border border-[#F59E0B]/30 bg-[#F59E0B]/12 px-2 py-0.5 font-mono text-[10px] font-medium text-[#FBBF24]">
-                    {pendingIncomingCount} pending incoming
+                    {pendingIncomingCount} pending{" "}
+                    {pendingIncomingCount === 1 ? "action" : "actions"}
                   </span>
                 )}
               </div>
               <p className="mt-0.5 text-[11px] text-[#71717A]">
-                Recent activity derived from your contact requests
+                Marketplace and lost &amp; found activity
               </p>
             </div>
 
@@ -287,8 +289,7 @@ export function NotificationBell({
                   No activity yet
                 </p>
                 <p className="mt-1 text-[11px] text-[#A1A1AA]">
-                  Incoming buyer requests and replies on your sent inquiries
-                  will appear here.
+                  Contact requests and ownership claim updates will appear here.
                 </p>
               </div>
             ) : (
@@ -311,13 +312,22 @@ export function NotificationBell({
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-[#27272A] pt-2.5">
-            <Link
-              href="/dashboard/contact-requests"
-              onClick={() => setOpen(false)}
-              className="text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
-            >
-              Contact Requests
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                href="/dashboard/contact-requests"
+                onClick={() => setOpen(false)}
+                className="text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+              >
+                Contact Requests
+              </Link>
+              <Link
+                href="/dashboard/claims"
+                onClick={() => setOpen(false)}
+                className="text-[11px] font-medium text-[#A1A1AA] transition-colors hover:text-[#FAFAFA]"
+              >
+                Claims
+              </Link>
+            </div>
             <Link
               href="/dashboard/notifications"
               onClick={() => setOpen(false)}
