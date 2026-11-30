@@ -418,14 +418,24 @@ export async function revokeClaimDisclosure(
 /** Server-only scheduler target. No public or unauthenticated route is created. */
 export async function cleanupExpiredClaimDisclosures(
   requestedBatchSize = DEFAULT_CLEANUP_BATCH,
+  options?: { timeoutMs?: number },
 ): Promise<number> {
   const batchSize = Math.max(
     1,
     Math.min(MAX_CLEANUP_BATCH, Math.trunc(requestedBatchSize)),
   );
+  const statementTimeoutMs = Math.max(
+    500,
+    Math.min(30_000, Math.trunc(options?.timeoutMs ?? 10_000)),
+  );
   return prisma.$transaction(
-    async (tx) =>
-      tx.$executeRaw`
+    async (tx) => {
+      if (options?.timeoutMs !== undefined) {
+        await tx.$executeRaw`
+          SELECT set_config('statement_timeout', ${String(statementTimeoutMs)}, true)
+        `;
+      }
+      return tx.$executeRaw`
         WITH expired AS (
           SELECT "id"
           FROM "claim_disclosures"
@@ -443,7 +453,12 @@ export async function cleanupExpiredClaimDisclosures(
             "updatedAt" = CURRENT_TIMESTAMP(3)
         FROM expired
         WHERE d."id" = expired."id"
-      `,
-    { isolationLevel: "Serializable" },
+      `;
+    },
+    {
+      isolationLevel: "Serializable",
+      maxWait: 2_000,
+      timeout: statementTimeoutMs + 1_000,
+    },
   );
 }

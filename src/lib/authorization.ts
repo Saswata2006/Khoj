@@ -1,6 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import prisma from "@/lib/prisma";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -55,10 +56,20 @@ export async function requireUser(): Promise<AuthUser> {
  */
 export async function requireAdmin(): Promise<AuthUser> {
   const user = await requireUser();
-  if ((user as AuthUser & { role?: string }).role !== "ADMIN") {
+  const authoritativeUser = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { role: true },
+  });
+
+  if (!authoritativeUser) {
+    throw new AuthorizationError("Authentication required.", 401);
+  }
+
+  if (authoritativeUser.role !== "ADMIN") {
     throw new AuthorizationError("Admin access required.", 403);
   }
-  return user;
+
+  return { ...user, role: authoritativeUser.role } as AuthUser;
 }
 
 // ---------------------------------------------------------------------------

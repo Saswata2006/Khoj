@@ -14,9 +14,11 @@ vi.mock("@/lib/prisma", () => {
   };
   const claim = { findMany: vi.fn(), count: vi.fn() };
   const claimDisclosure = { findMany: vi.fn() };
+  const moderationAction = { findMany: vi.fn() };
+  const report = { findMany: vi.fn() };
   return {
-    default: { contactRequest, claim, claimDisclosure },
-    prisma: { contactRequest, claim, claimDisclosure },
+    default: { contactRequest, claim, claimDisclosure, moderationAction, report },
+    prisma: { contactRequest, claim, claimDisclosure, moderationAction, report },
   };
 });
 
@@ -119,6 +121,8 @@ describe("Day 5 Phase E1 — Derived Notifications Backend & API", () => {
     vi.unstubAllGlobals();
     vi.mocked(prisma.claim.findMany).mockResolvedValue([] as never);
     vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.moderationAction.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.report.findMany).mockResolvedValue([] as never);
   });
 
   it("rejects unauthenticated GET /api/notifications with 401 and no-store header", async () => {
@@ -388,7 +392,8 @@ describe("Day 5 Phase E1 — Derived Notifications Backend & API", () => {
   it("supports future Day 6 / Day 7 extensibility metadata cleanly", async () => {
     expect(isImplementedNotificationType("CONTACT_REQUEST_RECEIVED")).toBe(true);
     expect(isImplementedNotificationType("LOST_FOUND_CLAIM_SUBMITTED")).toBe(true);
-    expect(isImplementedNotificationType("LISTING_MODERATED")).toBe(false);
+    expect(isImplementedNotificationType("LISTING_MODERATED")).toBe(true);
+    expect(isImplementedNotificationType("REPORT_RESOLVED")).toBe(true);
     expect(NOTIFICATION_TYPE_REGISTRY.LOST_FOUND_CLAIM_APPROVED.domain).toBe(
       "LOST_AND_FOUND"
     );
@@ -528,6 +533,8 @@ describe("Day 5 Phase E1 — UI, Bell, Workspace Navigation & Page States", () =
     vi.unstubAllGlobals();
     vi.mocked(prisma.claim.findMany).mockResolvedValue([] as never);
     vi.mocked(prisma.claimDisclosure.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.moderationAction.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.report.findMany).mockResolvedValue([] as never);
   });
 
   it("renders NotificationBell for authenticated Navbar and hides it for guests", () => {

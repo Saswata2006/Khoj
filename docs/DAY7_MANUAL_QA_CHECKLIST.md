@@ -109,3 +109,132 @@ Run this checklist exclusively against a disposable Neon development branch, tes
 - [ ] Delay the detail GET, close the dialog, switch accounts in another tab and navigate back. Verify previously visible evidence disappears and a delayed response cannot restore it. Check outsider access and claimant decision denial.
 - [ ] Cancel a decision, then approve one of two competing claims. Check the confirmation, actual result, refreshed counts and competing rejection. Interrupt the PATCH response and verify recovery through one GET.
 - [ ] Verify the approved post stays active before return. Exercise resolved and removed approved states, historical pending decisions, legacy null decision times, and the working secure recovery panel.
+
+---
+
+## 11. Day 7 Phase B2 & B3 — Moderation Migration & Live QA (catalog verified; write tests pending)
+
+- [x] **Disposable-Neon Migration & Catalog Verification (`20261130130000_add_moderation_reports_audit`, 30 Nov 2026):** Applied exclusively to `dev-phase-d4-disclosures` (`khoj`); confirmed all 5 migrations applied with intact checksums, `moderation_actions`, `ReportReason` (7), `ModerationActionType` (3), `legacyReason`/`decidedAt`/`decidedById`, triggers (`reports_description_length_trigger`, `reports_terminal_status_trigger`, `moderation_actions_append_only_trigger`), `RESTRICT` audit FKs, indexes, and intact disclosure structures (`0` historical reports on branch).
+- [ ] **Legacy Report Moderation & Triggers (write test pending):** Seed legacy free-text `Report.reason`, oversized `description` (>1000 chars), and legacy null-`decidedAt` terminal reports; confirm `legacyReason` preservation, moderating oversized `PENDING` reports succeeds without truncation, `UPDATE`/`DELETE` on `moderation_actions` fails (`42501`), `DELETE` on referenced `User`/`Listing`/`Report` fails FK restrict, and mutating terminal `reports` fails (`23514`).
+- [ ] **Live Concurrency Races (write test pending):** Run concurrent report submission, concurrent report decisions, listing removal vs disclosure creation, atomic disclosure erasure (`ContactDisclosure` & `ClaimDisclosure`), and forced moderation rollback on disposable PostgreSQL data.
+- [ ] **Reporting & Privacy QA (pending):** Verify non-owners can report `ACTIVE`/`SOLD`/`RESOLVED` posts across Marketplace and Lost & Found, self-reporting (`400`), duplicates (`409`), `OTHER` description requirement, and `429` rate limits (`Retry-After`). Confirm SSR/HTML/notifications never expose reporter identity or internal moderation reasons to listing owners.
+- [ ] **Admin Moderation & Pending Action Counts QA (pending):** Verify non-admin `403`, stale demoted-admin `403`, mandatory moderation reason + `confirmRemoval` dialog, unchanged Cloudinary assets, and immediate `incomingPending` bell count reduction on listing removal (while preserving `SOLD` decline-only counts and historical `outgoingPending`).
+
+---
+
+## 12. Day 7 Phase C2–C4A — Ownership Proof Encryption & Live Rehearsal
+
+- [x] **Disposable-Neon Migration & Catalog Verification (`20261130160000_add_claim_proof_encryption`, 30 Nov 2026):** Confirmed independent 32-byte v1 keys across all 3 purposes (`CONTACT_DISCLOSURE`, `CLAIM_DISCLOSURE`, `CLAIM_PROOF`) and `0` existing claims on `dev-phase-d4-disclosures`; applied migration via `DIRECT_URL`, confirmed all 6 migrations applied with intact checksums, nullable `proof`, encrypted/lifecycle columns, 3-state `claims_proof_envelope_state_check`, timestamp/key checks, partial indexes, `listings_claim_proof_close_trigger`, and intact disclosure/moderation structures.
+- [x] **Legacy Backfill & DB Constraints (`PASSED`, 30 Nov 2026 on `dev-phase-d4-disclosures`):** Seeded 4 synthetic `c4a_%` legacy claims; verified encryption, authenticated decryption equality, idempotency (`4` -> `0`), failed-verification rollback, null `decidedAt` preservation, post-cutoff `createdAt` clamp fix, and `23514` rejection of all 8 invalid DB envelope/timestamp states.
+- [x] **Live Retention, Cleanup, Key Rotation & Concurrency (`PASSED`, 30 Nov 2026 on `dev-phase-d4-disclosures`):** Verified `cleanupExpiredClaimProofs` (`1` -> `0`, unexpired untouched), `listings_claim_proof_close_trigger` on owner `RESOLVED`/`REMOVED`, admin removal + `moderation_actions` in rolled-back tx, multi-connection `SKIP LOCKED` and `Serializable` (`40001`) conflict handling, in-memory `v1`/`v2` key rotation + fail-closed tampering/AAD checks, and full `c4a_%` cleanup back to baseline (`claims: 0, legacyPlaintextClaims: 0`).
+- [ ] **Committed Admin Moderation Audit Test (`NOT RUN` on `dev-phase-d4-disclosures`):** Committed `moderation_actions` rows are append-only (`RESTRICT` FKs); run only on a separate disposable child branch.
+- [ ] **Concurrent Multi-Worker Backfill on Eligible Plaintext Rows (`NOT RUN`):** C4A tested concurrent backfill workers on an already-migrated queue (`0`); multi-worker contention against active `proof IS NOT NULL` rows remains to be tested on a disposable child branch.
+- [x] **Final Plaintext Elimination (`20261130180000_enforce_encrypted_claim_proof`, C4C `PASSED` on `dev-phase-d4-disclosures`, 30 Nov 2026):** Applied 7th migration (`0dcff9d4827abdb808d80a50339503f63ccdf628b571abd153279ea9d4ce6b8c`), verified `claims_proof_final_state_check` (`"proof" IS NULL`), verified live `23514` rejections across all 9 invalid plaintext/envelope/update/key-version/erasure cases + valid encrypted/erased/cleanup/closure-trigger acceptances inside a rollback-only transaction, and confirmed exact baseline (`totalClaims: 0, legacyPlaintextClaims: 0`). Physical `"proof"` column drop remains deferred until after production backup/restore drills.
+
+---
+
+## 13. Day 7 Phase D — Authenticated Scheduled Security Maintenance
+
+- [x] **Live Cron Auth, Advisory-Lock, Cleanup & Timeout Verification (`PASSED`, 30 Nov 2026 on `dev-phase-d4-disclosures`):** Verified `GET /api/cron/cleanup` (`401`/`405`/`503`/`200` `no-store`) locally against `next start`, live bounded cleanup of expired proofs (`1` + `1` -> `0`) & claim disclosures (`1` -> `0`) with unexpired/erased/revoked rows untouched, `pg_try_advisory_xact_lock` `SKIPPED` contention & release, `FOR UPDATE SKIP LOCKED`, `57014` `statement_timeout`, `40001` SSI conflict, live AES-256-GCM approval integrity checks, rollback-only duplicate report (`23505`) & `moderation_actions_append_only_trigger` (`UPDATE`/`DELETE` rejection), and exact `e1_%` cleanup back to baseline (`totalClaims: 0, claimDisclosures: 0, users: 1, listings: 0, reports: 0, moderationActions: 0`).
+- [ ] **Committed Moderation Audit & Eligible-Row Concurrent Backfill (`NOT RUN`):** Require separate disposable child branches (and 6-migration transitional state for legacy plaintext backfill).
+- [ ] **Phase E2–F Release Gates (`NOT RUN`):** Credential rotation, external alerting, two-account browser QA, SMTP/Cloudinary live QA, and production activation approval (tracked in [PRODUCTION_RELEASE_CHECKLIST.md](PRODUCTION_RELEASE_CHECKLIST.md)).
+
+---
+
+## 14. Day 7 Phase E3A–E3B — Service Readiness & Ordered Two-Account Manual QA
+
+### E3A Readiness Results (30 November 2026)
+- [x] **Neon `SELECT 1` (`PASSED`):** Connected to `dev-phase-d4-disclosures` (`khoj`), `7/7` migrations applied. *(Note: local `.env` `DIRECT_URL` currently uses `-pooler` hostname — flag for `.env` fix before local migrations.)*
+- [x] **SMTP `transporter.verify()` (`PASSED` — Auth Only):** Authenticated cleanly; actual OTP email delivery remains `NOT RUN` (Test 1 below).
+- [x] **Cloudinary `api.ping()` (`PASSED` — Auth Only):** Authenticated cleanly (`status: "ok"`); actual image upload/delete permissions remain `NOT RUN` (Test 3 below).
+- [x] **Local App HTTP Routes (`PASSED` on `http://localhost:3005`):** Port `3000` was occupied by an older stale `next dev` process (left untouched); `npx next start -p 3005` serves `/`, `/api/health` (`{"status":"ok","database":"connected"}`), `/login`, `/marketplace`, `/lost-found` (`200`), and `/api/admin/*` (`401`).
+- [ ] **Automated Browser Smoke Checks (`NOT RUN` — Chrome DevTools unavailable):** `DevToolsActivePort` not found in `/Users/Saswata007/Library/Application Support/Google/Chrome/DevToolsActivePort`; manual desktop/mobile smoke & console checks remain open for Phase E3B.
+
+### Ordered Two-Account Manual QA Checklist (`NOT RUN` — Execute in Phase E3B)
+Use synthetic listing titles, fictional phone/email contacts, and fictional ownership evidence. Use **Account A** (Seller / Finder / Reporter) and **Account B** (Buyer / Claimant / Second User).
+
+1. **Real email OTP authentication (`NOT RUN`):**
+   - *Account / Route:* Account A & Account B on `/login` -> `/verify`.
+   - *Action:* Request OTP for two real test inboxes and complete verification.
+   - *Expected / DB:* Real OTP email received; `users` (`emailVerified = true`), `sessions` created; `OTP_HASH_SECRET` hashes verified.
+   - *Pass/Fail:* Pass if both accounts sign in without console errors; fail on delivery/verification error.
+2. **Profile completion (`NOT RUN`):**
+   - *Account / Route:* Account A & Account B on `/profile`.
+   - *Action:* Update display name and save.
+   - *Expected / DB:* Toast/confirmation shown; `users.name` updated.
+   - *Pass/Fail:* Pass if persisted across reload; fail if rejected or stale.
+3. **Marketplace listing creation & image upload (`NOT RUN`):**
+   - *Account / Route:* Account A on `/marketplace/create`.
+   - *Action:* Create synthetic `SELL` listing with 1–2 test images.
+   - *Expected / DB:* Cloudinary upload succeeds (`khoj/development`); `listings` (`type='SELL', status='ACTIVE'`) and `listing_images` rows created.
+   - *Pass/Fail:* Pass if listing renders with images; fail on upload/signature error.
+4. **Marketplace search & filtering (`NOT RUN`):**
+   - *Account / Route:* Account B on `/marketplace`.
+   - *Action:* Filter by category/condition and search keyword.
+   - *Expected / DB:* Matching synthetic listing appears; read-only query.
+   - *Pass/Fail:* Pass if filtering matches DB state.
+5. **Contact request submission (`NOT RUN`):**
+   - *Account / Route:* Account B on `/marketplace/[id]`.
+   - *Action:* Submit contact request with short message.
+   - *Expected / DB:* `contact_requests` (`status='PENDING'`) created; Account A notification bell increments.
+   - *Pass/Fail:* Pass if created and duplicate/self-request blocked.
+6. **Seller approval & encrypted contact sharing (`NOT RUN`):**
+   - *Account / Route:* Account A on `/dashboard/contact-requests`.
+   - *Action:* Approve request and share fictional `PHONE`/`EMAIL` with consent.
+   - *Expected / DB:* `contact_requests.status='APPROVED'`; `contact_disclosures` row stores AES-256-GCM ciphertext (`encryptedValue`, 12B IV, 16B tag).
+   - *Pass/Fail:* Pass if saved without plaintext in DOM/network response.
+7. **Contact reveal & revocation (`NOT RUN`):**
+   - *Account / Route:* Account B reveals, then Account A revokes on `/dashboard/contact-requests`.
+   - *Action:* Click Reveal (Account B), then Revoke (Account A), then reload/re-check (Account B).
+   - *Expected / DB:* Decrypted contact shown in memory only; revocation sets `revokedAt` and nulls ciphertext/IV/tag; subsequent reveal fails.
+   - *Pass/Fail:* Pass if revoked contact is permanently inaccessible.
+8. **Marking a listing sold (`NOT RUN`):**
+   - *Account / Route:* Account A on `/dashboard/listings` or `/marketplace/[id]`.
+   - *Action:* Mark listing `SOLD`.
+   - *Expected / DB:* `listings.status='SOLD'`; active `contact_disclosures` erased (`revokedAt` set, ciphertext nulled).
+   - *Pass/Fail:* Pass if post shows `SOLD` and disclosures erased.
+9. **Lost & Found listing creation (`NOT RUN`):**
+   - *Account / Route:* Account A on `/lost-found/create`.
+   - *Action:* Create synthetic `FOUND` listing.
+   - *Expected / DB:* `listings` (`type='FOUND', status='ACTIVE'`) created.
+   - *Pass/Fail:* Pass if visible on `/lost-found` with zero private claims/proof.
+10. **Ownership claim submission & encrypted evidence retrieval (`NOT RUN`):**
+    - *Account / Route:* Account B on `/lost-found/[id]`; Account A on `/dashboard/claims`.
+    - *Action:* Submit fictional proof (20–2000 chars); Account A opens `View claim details`.
+    - *Expected / DB:* `claims` stores `proof = NULL`, `encryptedProof`, IV, tag, `proofExpiresAt` (+30d); `GET /api/claims/[id]` (`Cache-Control: no-store`) decrypts for participants only.
+    - *Pass/Fail:* Pass if summary APIs omit `proof` and detail dialog clears evidence on close.
+11. **Claim approval & recovery contact sharing (`NOT RUN`):**
+    - *Account / Route:* Account A on `/dashboard/claims`.
+    - *Action:* Approve Account B's claim and share fictional recovery contact; Account B reveals.
+    - *Expected / DB:* `claims.status='APPROVED'`, `proofExpiresAt` capped at `<= 7d`; `claim_disclosures` stores AES-256-GCM ciphertext; Account B reveals recovery contact.
+    - *Pass/Fail:* Pass if approval + reveal work and competing claims auto-reject.
+12. **Listing resolution & evidence erasure (`NOT RUN`):**
+    - *Account / Route:* Account A on `/lost-found/[id]` or `/dashboard/lost-found`.
+    - *Action:* Mark `FOUND` listing `RESOLVED`.
+    - *Expected / DB:* `listings.status='RESOLVED'`; trigger erases `claims` encrypted proof (`proofErasedAt` set) and `claim_disclosures` (`revokedAt` set).
+    - *Pass/Fail:* Pass if `ClaimReview` shows erased state and disclosure is inaccessible.
+13. **Report submission (`NOT RUN`):**
+    - *Account / Route:* Account B on `/marketplace/[id]` or `/lost-found/[id]`.
+    - *Action:* Submit non-owner report with `ReportReason`.
+    - *Expected / DB:* `reports` (`status='PENDING'`) created; self-report (`400`) and duplicate (`409`) rejected.
+    - *Pass/Fail:* Pass if reporter identity is hidden from listing owner.
+14. **Administrator moderation & audit history (`NOT RUN` — Requires Separate Disposable DB):**
+    - *Account / Route:* Admin user on `/admin/reports` and `/admin/listings` (**DO NOT run committed `moderation_actions` on `dev-phase-d4-disclosures`**; use a separate disposable branch because `moderation_actions` is append-only with `ON DELETE RESTRICT` FKs).
+    - *Action:* Dismiss report or remove listing with `confirmRemoval` and rationale.
+    - *Expected / DB:* `moderation_actions` appended; `listings.status='REMOVED'`; active proofs/disclosures erased.
+    - *Pass/Fail:* Pass if audit row is immutable and evidence/disclosures are erased.
+15. **Cross-account authorization & privacy (`NOT RUN`):**
+    - *Account / Route:* Account B (or non-participant) requesting Account A's `/api/claims/[id]`, `/api/contact-requests/[id]/contact-disclosure`, `/admin/**`.
+    - *Action:* Attempt direct API/URL access across accounts and unauthenticated SSR inspection.
+    - *Expected / DB:* `403` on cross-account private endpoints, `403` for non-participant `ADMIN`, zero secrets/proof in HTML/RSC.
+    - *Pass/Fail:* Pass if all unauthorized accesses fail closed.
+16. **Logout & session invalidation (`NOT RUN`):**
+    - *Account / Route:* Account A & Account B via Logout button -> `/dashboard`.
+    - *Action:* Sign out, then navigate back or reload `/dashboard`.
+    - *Expected / DB:* `sessions` row deleted/invalidated; `/dashboard` redirects to `/login`.
+    - *Pass/Fail:* Pass if no stale private data remains visible.
+17. **Mobile responsiveness & accessibility (`NOT RUN`):**
+    - *Account / Route:* Mobile viewport (`390x844`) across `/`, `/marketplace`, `/lost-found`, `/dashboard`, dialogs.
+    - *Action:* Keyboard Tab/Escape navigation, contrast & focus-ring check, horizontal overflow check.
+    - *Expected / DB:* Zero horizontal overflow, visible focus rings, Escape closes dialogs and clears sensitive state.
+    - *Pass/Fail:* Pass if all interactive flows are keyboard-accessible and responsive.

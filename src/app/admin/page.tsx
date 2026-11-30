@@ -1,160 +1,49 @@
 import { Suspense } from "react";
-import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { ArrowLeft, Shield, ShieldAlert, ShieldCheck } from "lucide-react";
-import {
-  isAuthorizationError,
-  requireAdmin,
-} from "@/lib/authorization";
-import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
-import { WorkspaceShell } from "@/components/layout/WorkspaceShell";
+import { Activity, FileWarning, ListChecks, MessageSquareWarning, ShieldCheck, Users } from "lucide-react";
+import { getAdminDashboard } from "@/lib/services/admin";
+import { AdminPageSkeleton } from "@/components/admin/AdminPageSkeleton";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatePanel } from "@/components/ui/state-panel";
 
-export const metadata: Metadata = {
-  title: "Admin — Khoj",
-  description: "Protected administrator area for Khoj.",
-};
+function MetricCard({ label, value, detail, icon }: { label: string; value: number; detail: string; icon: React.ReactNode }) {
+  return <Card><CardHeader><div className="flex items-center justify-between gap-3"><CardDescription>{label}</CardDescription><span className="text-[#34D399]">{icon}</span></div><CardTitle className="price-tabular text-3xl">{value}</CardTitle></CardHeader><CardContent className="text-xs text-[#71717A]">{detail}</CardContent></Card>;
+}
 
-async function AdminContent() {
-  let adminUser: Awaited<ReturnType<typeof requireAdmin>> | null = null;
-  let forbidden = false;
+function ActivityChart({ activity }: { activity: Awaited<ReturnType<typeof getAdminDashboard>>["activity"] }) {
+  const totals = activity.map((day) => day.users + day.marketplaceListings + day.lostFoundPosts + day.contactRequests + day.claims + day.reports);
+  const maximum = Math.max(1, ...totals);
+  const series = [
+    ["users", "Users", "bg-[#34D399]"],
+    ["marketplaceListings", "Marketplace", "bg-[#60A5FA]"],
+    ["lostFoundPosts", "Lost & Found", "bg-[#A78BFA]"],
+    ["contactRequests", "Contact requests", "bg-[#FBBF24]"],
+    ["claims", "Claims", "bg-[#FB7185]"],
+    ["reports", "Reports", "bg-[#F97316]"],
+  ] as const;
+  return (
+    <Card><CardHeader><CardTitle className="flex items-center gap-2"><Activity className="h-4 w-4 text-[#34D399]" /> Seven-day activity</CardTitle><CardDescription>UTC creation events only; status changes are not fabricated as activity.</CardDescription></CardHeader><CardContent><div className="grid h-52 grid-cols-7 items-end gap-2" role="img" aria-label="Seven-day platform creation activity chart">{activity.map((day, index) => { const total = totals[index]; const breakdown = series.map(([key, label]) => `${label}: ${day[key]}`).join(", "); return <div key={day.day} className="flex h-full flex-col justify-end gap-2 text-center"><span className="font-mono text-[10px] text-[#A1A1AA]">{total}</span><div className="min-h-1 overflow-hidden rounded-t-md bg-[#27272A]" style={{ height: `${Math.max(4, (total / maximum) * 150)}px` }} title={`${day.day}: ${breakdown}`}><div className="flex h-full flex-col-reverse">{total > 0 && series.map(([key, label, color]) => day[key] > 0 ? <span key={key} aria-label={`${label}: ${day[key]}`} className={color} style={{ height: `${(day[key] / total) * 100}%` }} /> : null)}</div></div><span className="font-mono text-[9px] text-[#71717A]">{day.day.slice(5)}</span></div>; })}</div><div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">{series.map(([, label, color]) => <span key={label} className="inline-flex items-center gap-1.5 text-[10px] text-[#A1A1AA]"><span className={`h-2 w-2 rounded-sm ${color}`} />{label}</span>)}</div></CardContent></Card>
+  );
+}
 
-  try {
-    adminUser = await requireAdmin();
-  } catch (error) {
-    if (isAuthorizationError(error) && error.status === 401) {
-      redirect("/login?redirectTo=/admin");
-    }
-    if (isAuthorizationError(error) && error.status === 403) {
-      forbidden = true;
-    } else {
-      redirect("/login?redirectTo=/admin");
-    }
-  }
-
-  if (forbidden || !adminUser) {
-    return (
-      <div className="flex min-h-screen flex-col bg-background text-foreground">
-        <Navbar />
-        <main className="flex-1 flex items-center justify-center px-4 py-12">
-          <Card className="w-full max-w-md border-[#EF4444]/30 bg-[#111113]">
-            <CardHeader className="space-y-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/15 text-[#FCA5A5]">
-                <ShieldAlert className="h-5 w-5" />
-              </div>
-              <CardTitle className="text-xl font-semibold">
-                Access Denied (403)
-              </CardTitle>
-              <CardDescription>
-                Administrator privileges are required to view this page.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Link
-                href="/dashboard"
-                className={cn(
-                  buttonVariants({ variant: "accent", size: "sm" }),
-                  "w-full"
-                )}
-              >
-                Return to Dashboard
-              </Link>
-            </CardContent>
-          </Card>
-        </main>
-        <Footer />
+async function AdminDashboardContent() {
+  let metrics: Awaited<ReturnType<typeof getAdminDashboard>>;
+  try { metrics = await getAdminDashboard(); } catch { return <StatePanel role="alert" tone="error" icon={<MessageSquareWarning className="h-5 w-5" />} title="Metrics unavailable" description="Khoj could not load the protected aggregates. Refresh to retry." />; }
+  return (
+    <>
+      <header className="rounded-2xl border border-[#27272A] bg-[#111113] p-6 surface-specular"><Badge variant="accent" className="mb-3 gap-1"><ShieldCheck className="h-3 w-3" /> Read-only Phase A</Badge><h1 className="text-section-heading font-heading text-[#FAFAFA]">Admin overview</h1><p className="mt-2 max-w-2xl text-sm text-[#A1A1AA]">Privacy-minimal platform health and moderation queues from real database aggregates.</p></header>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Registered users" value={metrics.users.registered} detail={`${metrics.users.verified} email verified`} icon={<Users className="h-4 w-4" />} />
+        <MetricCard label="Marketplace listings" value={metrics.marketplace.total} detail={`${metrics.marketplace.ACTIVE} active · ${metrics.marketplace.SOLD} sold · ${metrics.marketplace.REMOVED} removed`} icon={<ListChecks className="h-4 w-4" />} />
+        <MetricCard label="Lost & Found posts" value={metrics.lostFound.total} detail={`${metrics.lostFound.ACTIVE} active · ${metrics.lostFound.RESOLVED} resolved · ${metrics.lostFound.REMOVED} removed`} icon={<ListChecks className="h-4 w-4" />} />
+        <MetricCard label="Pending reports" value={metrics.reports.PENDING} detail={`${metrics.reports.REVIEWED} reviewed · ${metrics.reports.DISMISSED} dismissed · ${metrics.reports.total} total`} icon={<FileWarning className="h-4 w-4" />} />
       </div>
-    );
-  }
-
-  return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar
-        activePath="/admin"
-        initialUser={{
-          id: adminUser.id,
-          name: adminUser.name,
-          email: adminUser.email,
-          role: adminUser.role ?? "ADMIN",
-        }}
-      />
-
-      <main className="flex-1">
-        <WorkspaceShell
-          active="admin"
-          user={{
-            name: adminUser.name,
-            email: adminUser.email,
-            role: adminUser.role ?? "ADMIN",
-          }}
-        >
-          <div>
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Back to dashboard</span>
-            </Link>
-          </div>
-
-          <Card className="border-[#27272A] bg-[#111113]">
-            <CardHeader className="space-y-2.5">
-              <div className="flex items-center gap-2">
-                <Badge variant="accent" className="gap-1">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Admin Verified</span>
-                </Badge>
-              </div>
-              <CardTitle className="font-heading text-2xl font-semibold flex items-center gap-2">
-                <Shield className="h-5 w-5 text-[#10B981]" />
-                <span>Khoj Administration</span>
-              </CardTitle>
-              <CardDescription>
-                Protected workspace for community administrators ({adminUser.email}).
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="rounded-xl border border-dashed border-[#27272A] bg-[#18181B]/60 p-6 text-sm text-[#A1A1AA]">
-                Server-side <code className="font-mono text-[#FAFAFA]">ADMIN</code>{" "}
-                role authorization is active. Listing moderation and report review
-                tools will be added in an upcoming milestone.
-              </div>
-            </CardContent>
-          </Card>
-        </WorkspaceShell>
-      </main>
-
-      <Footer />
-    </div>
+      <div className="grid gap-4 md:grid-cols-2"><MetricCard label="Actionable contact requests" value={metrics.actionable.contactRequests} detail="Pending on active SALE listings" icon={<MessageSquareWarning className="h-4 w-4" />} /><MetricCard label="Actionable ownership claims" value={metrics.actionable.claims} detail="Pending on active LOST/FOUND posts without an approval" icon={<MessageSquareWarning className="h-4 w-4" />} /></div>
+      <ActivityChart activity={metrics.activity} />
+      <div className="grid gap-3 sm:grid-cols-3">{[["/admin/users", "Review users", `${metrics.users.registered} accounts`], ["/admin/listings", "Review listings", `${metrics.marketplace.total + metrics.lostFound.total} records`], ["/admin/reports", "Review reports", `${metrics.reports.PENDING} pending`]].map(([href, label, detail]) => <Link key={href} href={href} className="card-interactive rounded-xl border border-[#27272A] bg-[#111113] p-4"><p className="font-medium text-[#FAFAFA]">{label}</p><p className="mt-1 text-xs text-[#71717A]">{detail}</p></Link>)}</div>
+    </>
   );
 }
 
-function AdminSkeleton() {
-  return (
-    <div className="min-h-screen bg-background p-6 sm:p-10 max-w-5xl mx-auto space-y-4">
-      <Skeleton className="h-6 w-32" />
-      <Skeleton className="h-52 w-full rounded-xl" />
-    </div>
-  );
-}
-
-export default function AdminPage() {
-  return (
-    <Suspense fallback={<AdminSkeleton />}>
-      <AdminContent />
-    </Suspense>
-  );
-}
+export default function AdminPage() { return <Suspense fallback={<AdminPageSkeleton />}><AdminDashboardContent /></Suspense>; }

@@ -7,6 +7,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 // Mock Prisma
 vi.mock("@/lib/prisma", () => ({
   default: {
+    user: {
+      findUnique: vi.fn(),
+    },
     rateLimit: {
       upsert: vi.fn(),
       findUnique: vi.fn(),
@@ -15,6 +18,9 @@ vi.mock("@/lib/prisma", () => ({
     $queryRaw: vi.fn(),
   },
   prisma: {
+    user: {
+      findUnique: vi.fn(),
+    },
     rateLimit: {
       upsert: vi.fn(),
       findUnique: vi.fn(),
@@ -106,6 +112,7 @@ import {
   isAuthorizationError,
 } from "@/lib/authorization";
 import { auth } from "@/lib/auth";
+import prisma from "@/lib/prisma";
 import { sendOtp, verifyOtp } from "@/lib/auth-client";
 
 // Capture module-initialization options before describe blocks call vi.clearAllMocks()
@@ -524,6 +531,9 @@ describe("requireAdmin", () => {
       user: mockAdmin,
       session: {},
     } as Awaited<ReturnType<typeof auth.api.getSession>>);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      role: "ADMIN",
+    } as never);
     const user = await requireAdmin();
     expect(user).toEqual(mockAdmin);
   });
@@ -540,6 +550,9 @@ describe("requireAdmin", () => {
       user: mockUser,
       session: {},
     } as Awaited<ReturnType<typeof auth.api.getSession>>);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      role: "USER",
+    } as never);
     await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
   });
 
@@ -548,18 +561,21 @@ describe("requireAdmin", () => {
     await expect(requireAdmin()).rejects.toMatchObject({ status: 401 });
   });
 
-  it("prevents privilege escalation — USER role cannot access admin endpoints", async () => {
+  it("prevents privilege escalation when a stale session says ADMIN after database demotion", async () => {
     const mockUser = {
       id: "usr_1",
       email: "user@example.com",
       name: "Test",
-      role: "USER",
+      role: "ADMIN",
       emailVerified: true,
     };
     vi.mocked(auth.api.getSession).mockResolvedValue({
       user: mockUser,
       session: {},
     } as Awaited<ReturnType<typeof auth.api.getSession>>);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      role: "USER",
+    } as never);
 
     let thrownError: unknown;
     try {
@@ -570,6 +586,25 @@ describe("requireAdmin", () => {
 
     expect(isAuthorizationError(thrownError)).toBe(true);
     expect((thrownError as AuthorizationError).status).toBe(403);
+  });
+
+  it("uses the current database role after an authorized role change", async () => {
+    const staleSessionUser = {
+      id: "usr_admin",
+      email: "admin@example.com",
+      name: "Admin",
+      role: "USER",
+      emailVerified: true,
+    };
+    vi.mocked(auth.api.getSession).mockResolvedValue({
+      user: staleSessionUser,
+      session: {},
+    } as Awaited<ReturnType<typeof auth.api.getSession>>);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      role: "ADMIN",
+    } as never);
+
+    await expect(requireAdmin()).resolves.toMatchObject({ role: "ADMIN" });
   });
 });
 

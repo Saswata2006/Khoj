@@ -92,6 +92,31 @@ export function describeNotificationActivity(
 ): PresentedNotificationActivity {
   const timestampLabel = formatNotificationTimestamp(item.occurredAt);
 
+  if (item.type === "LISTING_MODERATED") {
+    return {
+      title: "Listing removed by moderation",
+      summary: `Your listing "${item.listingTitle}" was removed under Khoj community policy guidelines.`,
+      statusLabel: "Removed",
+      tone: "warning",
+      actionLabel: "View your listings",
+      timestampLabel,
+    };
+  }
+
+  if (item.type === "REPORT_RESOLVED") {
+    const isReviewed = item.reportStatus === "REVIEWED";
+    return {
+      title: isReviewed ? "Report reviewed" : "Report dismissed",
+      summary: isReviewed
+        ? `Moderators reviewed your report regarding "${item.listingTitle}".`
+        : `Moderators reviewed and dismissed your report regarding "${item.listingTitle}".`,
+      statusLabel: isReviewed ? "Reviewed" : "Dismissed",
+      tone: "neutral",
+      actionLabel: item.listingStatus !== "REMOVED" ? "View listing" : "View activity",
+      timestampLabel,
+    };
+  }
+
   if (item.type === "LOST_FOUND_CLAIM_SUBMITTED") {
     const claimant = item.actorName?.trim() || "A campus member";
     return {

@@ -700,6 +700,21 @@ export async function markLostFoundPostResolved(
             AND d."revokedAt" IS NULL
         `;
 
+        if (existing.type === "FOUND") {
+          await tx.$executeRaw`
+            UPDATE "claims"
+            SET "proof" = NULL,
+                "encryptedProof" = NULL,
+                "proofEncryptionIv" = NULL,
+                "proofEncryptionTag" = NULL,
+                "proofEncryptionKeyVersion" = NULL,
+                "proofErasedAt" = GREATEST(CURRENT_TIMESTAMP(3), "createdAt"),
+                "updatedAt" = CURRENT_TIMESTAMP(3)
+            WHERE "listingId" = ${existing.id}
+              AND "proofErasedAt" IS NULL
+          `;
+        }
+
         return toLostFoundDTO(updated);
       } catch (error) {
         if (isPrismaNotFoundOrConflict(error)) {
@@ -761,6 +776,21 @@ export async function removeOwnedLostFoundPost(
             AND c."listingId" = ${existing.id}
             AND d."revokedAt" IS NULL
         `;
+
+        if (existing.type === "FOUND") {
+          await tx.$executeRaw`
+            UPDATE "claims"
+            SET "proof" = NULL,
+                "encryptedProof" = NULL,
+                "proofEncryptionIv" = NULL,
+                "proofEncryptionTag" = NULL,
+                "proofEncryptionKeyVersion" = NULL,
+                "proofErasedAt" = GREATEST(CURRENT_TIMESTAMP(3), "createdAt"),
+                "updatedAt" = CURRENT_TIMESTAMP(3)
+            WHERE "listingId" = ${existing.id}
+              AND "proofErasedAt" IS NULL
+          `;
+        }
 
         return toLostFoundDTO(removed);
       } catch (error) {

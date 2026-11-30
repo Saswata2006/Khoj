@@ -75,6 +75,7 @@ import { getClaimCounts } from "@/lib/services/claims";
 import { getPublicLostFoundPostById } from "@/lib/services/lost-found";
 import { getUserNotifications } from "@/lib/services/notifications";
 import { getDashboardSummary } from "@/lib/profile";
+import { encryptClaimProof } from "@/lib/claim-proof-crypto";
 
 function makeUser(id: string, name = "Member") {
   return {
@@ -85,13 +86,28 @@ function makeUser(id: string, name = "Member") {
   };
 }
 
+const LEGACY_REMOVED_PLAINTEXT =
+  "Black Casio fx-991EX with scratched initials RK on back cover.";
+
 function makeClaimRow(overrides: Record<string, unknown> = {}) {
   const now = new Date("2026-11-29T12:00:00.000Z");
+  const sealed = encryptClaimProof(LEGACY_REMOVED_PLAINTEXT, {
+    claimId: "clm_claim_12345678",
+    listingId: "lf_found_12345678",
+    claimantId: "usr_claimant_1",
+    finderId: "usr_reporter_1",
+  });
   return {
     id: "clm_claim_12345678",
     listingId: "lf_found_12345678",
     claimantId: "usr_claimant_1",
-    proof: "Black Casio fx-991EX with scratched initials RK on back cover.",
+    proof: null,
+    encryptedProof: Uint8Array.from(sealed.encryptedProof),
+    proofEncryptionIv: Uint8Array.from(sealed.proofEncryptionIv),
+    proofEncryptionTag: Uint8Array.from(sealed.proofEncryptionTag),
+    proofEncryptionKeyVersion: sealed.proofEncryptionKeyVersion,
+    proofExpiresAt: null,
+    proofErasedAt: null,
     status: "PENDING" as const,
     createdAt: now,
     updatedAt: now,
@@ -130,8 +146,16 @@ const VALID_PROOF =
 describe("Day 6 Phase C — Ownership Claims Backend", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.CLAIM_PROOF_KEYS =
+      "1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    process.env.CLAIM_PROOF_ACTIVE_KEY_VERSION = "1";
     vi.mocked(prisma.$queryRaw).mockResolvedValue([
-      { count: 1, windowStart: new Date(), lastAttemptAt: new Date() },
+      {
+        count: 1,
+        windowStart: new Date(),
+        lastAttemptAt: new Date(),
+        now: new Date(),
+      },
     ] as never);
     vi.mocked(prisma.rateLimit.deleteMany).mockResolvedValue({
       count: 0,
@@ -215,12 +239,17 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
     expect(createJson.claim.lifecycle.statusLabel).toBe("ACTIONABLE_PENDING");
     expect(mockTx.claim.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: {
+        data: expect.objectContaining({
           listingId: "lf_found_12345678",
           claimantId: "usr_claimant_1",
-          proof: VALID_PROOF,
+          proof: null,
+          encryptedProof: expect.any(Uint8Array),
+          proofEncryptionIv: expect.any(Uint8Array),
+          proofEncryptionTag: expect.any(Uint8Array),
+          proofEncryptionKeyVersion: 1,
+          proofExpiresAt: expect.any(Date),
           status: "PENDING",
-        },
+        }),
       })
     );
 
@@ -439,11 +468,11 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
     expect(ownCheckRes.status).toBe(200);
     expect((await ownCheckRes.json()).claim).not.toHaveProperty("proof");
 
-    // Only intentional, participant-authorized detail reads include the evidence.
+    // Only intentional, participant-authorized detail reads decrypt and include the evidence.
     vi.mocked(requireUser).mockResolvedValueOnce(makeUser("usr_claimant_1") as never);
     vi.mocked(prisma.claim.findUnique).mockResolvedValueOnce(makeClaimRow() as never);
     const detail = await getClaimRoute(new Request("https://khoj.local/api/claims/clm_claim_12345678"), makeParams("clm_claim_12345678"));
-    expect((await detail.json()).claim.proof).toBe(makeClaimRow().proof);
+    expect((await detail.json()).claim.proof).toBe(LEGACY_REMOVED_PLAINTEXT);
     expect(detail.headers.get("cache-control")).toContain("no-store");
 
     vi.mocked(requireUser).mockResolvedValueOnce(makeUser("usr_other") as never);
@@ -495,11 +524,23 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
 
     // Reporter approves claim -> keeps post ACTIVE and atomically rejects competing PENDING claims
     vi.mocked(requireUser).mockResolvedValue(makeUser("usr_reporter_1") as never);
+    const approvalSealed = encryptClaimProof(LEGACY_REMOVED_PLAINTEXT, {
+      claimId: "clm_claim_12345678",
+      listingId: "lf_found_12345678",
+      claimantId: "usr_claimant_1",
+      finderId: "usr_reporter_1",
+    });
     vi.mocked(mockTx.claim.findUnique).mockResolvedValueOnce({
       id: "clm_claim_12345678",
       listingId: "lf_found_12345678",
       claimantId: "usr_claimant_1",
       status: "PENDING",
+      encryptedProof: Uint8Array.from(approvalSealed.encryptedProof),
+      proofEncryptionIv: Uint8Array.from(approvalSealed.proofEncryptionIv),
+      proofEncryptionTag: Uint8Array.from(approvalSealed.proofEncryptionTag),
+      proofEncryptionKeyVersion: approvalSealed.proofEncryptionKeyVersion,
+      proofExpiresAt: null,
+      proofErasedAt: null,
       listing: { id: "lf_found_12345678", userId: "usr_reporter_1", type: "FOUND", status: "ACTIVE" },
     } as never);
     vi.mocked(mockTx.claim.findFirst).mockResolvedValueOnce(null);
@@ -527,11 +568,19 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
         id: { not: "clm_claim_12345678" },
         status: "PENDING",
       },
-      data: { status: "REJECTED", decidedAt: expect.any(Date) },
+      data: {
+        status: "REJECTED",
+        decidedAt: expect.any(Date),
+        proofExpiresAt: expect.any(Date),
+      },
     });
     expect(mockTx.claim.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { status: "APPROVED", decidedAt: expect.any(Date) },
+        data: {
+          status: "APPROVED",
+          decidedAt: expect.any(Date),
+          proofExpiresAt: expect.any(Date),
+        },
       }),
     );
 
@@ -614,6 +663,8 @@ describe("Day 6 Phase C — Ownership Claims Backend", () => {
     expect(prisma.claim.count).toHaveBeenNthCalledWith(1, {
       where: {
         status: "PENDING",
+        proofErasedAt: null,
+        OR: [{ proofExpiresAt: null }, { proofExpiresAt: { gt: expect.any(Date) } }],
         listing: {
           userId: "usr_user_1",
           type: "FOUND",

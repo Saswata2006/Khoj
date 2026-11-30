@@ -25,6 +25,7 @@ import {
 } from "@/lib/marketplace-ui";
 import { getPublicMarketplaceListingById } from "@/lib/services/listings";
 import { getBuyerContactRequestForListing } from "@/lib/services/contact-requests";
+import { getUserReportStatusForListing } from "@/lib/services/reports";
 import { formatDate } from "@/lib/utils";
 import { listingIdSchema } from "@/lib/validators/listing";
 import { Navbar } from "@/components/layout/Navbar";
@@ -32,6 +33,7 @@ import { Footer } from "@/components/layout/Footer";
 import { MarketplaceImage } from "@/components/marketplace/MarketplaceImage";
 import { ListingGallery } from "@/components/marketplace/ListingGallery";
 import { ContactSellerAction } from "@/components/marketplace/ContactSellerAction";
+import { ReportListingDialog } from "@/components/moderation/ReportListingDialog";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -134,19 +136,21 @@ async function ListingDetailContent({
       ? query.created[0] === "1"
       : query.created === "1");
 
-  // Only query buyer contact request state when authenticated & non-owner
+  // Only query buyer contact request & own report status when authenticated & non-owner
   let existingBuyerRequest: Awaited<
     ReturnType<typeof getBuyerContactRequestForListing>
   > = null;
+  let hasReportedListing = false;
   if (user && !isOwner) {
-    try {
-      existingBuyerRequest = await getBuyerContactRequestForListing(
-        listing.id,
-        user.id
-      );
-    } catch {
-      existingBuyerRequest = null;
-    }
+    const [reqResult, reportStatus] = await Promise.all([
+      getBuyerContactRequestForListing(listing.id, user.id).catch(() => null),
+      getUserReportStatusForListing(listing.id, user.id).catch(() => ({
+        hasReported: false,
+        status: null,
+      })),
+    ]);
+    existingBuyerRequest = reqResult;
+    hasReportedListing = reportStatus.hasReported;
   }
 
   const initialContactRequest = existingBuyerRequest
@@ -372,17 +376,29 @@ async function ListingDetailContent({
                     </Link>
                   </>
                 ) : (
-                  <ContactSellerAction
-                    listingId={listing.id}
-                    listingTitle={listing.title}
-                    formattedPrice={formattedPrice}
-                    listingStatus={listing.status}
-                    sellerDisplayName={sellerDisplayName}
-                    sellerInitials={sellerInitials}
-                    isAuthenticated={Boolean(user)}
-                    isOwner={isOwner}
-                    initialRequest={initialContactRequest}
-                  />
+                  <>
+                    <ContactSellerAction
+                      listingId={listing.id}
+                      listingTitle={listing.title}
+                      formattedPrice={formattedPrice}
+                      listingStatus={listing.status}
+                      sellerDisplayName={sellerDisplayName}
+                      sellerInitials={sellerInitials}
+                      isAuthenticated={Boolean(user)}
+                      isOwner={isOwner}
+                      initialRequest={initialContactRequest}
+                    />
+                    <Separator className="bg-[#27272A]" />
+                    <ReportListingDialog
+                      listingId={listing.id}
+                      listingTitle={listing.title}
+                      listingType="SALE"
+                      isAuthenticated={Boolean(user)}
+                      isOwner={isOwner}
+                      initialHasReported={hasReportedListing}
+                      redirectTo={`/marketplace/${listing.id}`}
+                    />
+                  </>
                 )}
               </CardContent>
             </Card>

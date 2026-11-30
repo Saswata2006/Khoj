@@ -72,6 +72,22 @@ enum ReportStatus {
   DISMISSED
 }
 
+enum ReportReason {
+  SCAM_OR_FRAUD
+  PROHIBITED_ITEM
+  SPAM_OR_DUPLICATE
+  MISLEADING_INFO
+  HARASSMENT_OR_ABUSE
+  PERSONAL_INFO_EXPOSURE
+  OTHER
+}
+
+enum ModerationActionType {
+  DISMISS_REPORT
+  RESOLVE_REPORT
+  REMOVE_LISTING
+}
+
 // ------------------------------------------------------
 // MODELS
 // ------------------------------------------------------
@@ -100,10 +116,12 @@ model User {
   accounts      Account[]
 
   // Business relationships
-  listings        Listing[]
-  claims          Claim[]
-  contactRequests ContactRequest[]
-  reports         Report[]
+  listings          Listing[]
+  claims            Claim[]
+  contactRequests   ContactRequest[]
+  reports           Report[]           @relation("SubmittedReports")
+  decidedReports    Report[]           @relation("DecidedReports")
+  moderationActions ModerationAction[] @relation("ModerationActor")
 
   @@map("users")
 }
@@ -196,10 +214,11 @@ model Listing {
   updatedAt   DateTime      @updatedAt
 
   // Relationships
-  images          ListingImage[]
-  claims          Claim[]
-  contactRequests ContactRequest[]
-  reports         Report[]
+  images            ListingImage[]
+  claims            Claim[]
+  contactRequests   ContactRequest[]
+  reports           Report[]
+  moderationActions ModerationAction[]
 
   @@index([userId])
   @@index([type])
@@ -223,18 +242,24 @@ model ListingImage {
 }
 
 /// Ownership claims for LOST or FOUND items.
-/// Contains proof description/questions and verification status.
+/// Contains encrypted ownership evidence (nullable legacy plaintext during C2-C3) and retention metadata.
 model Claim {
-  id         String      @id @default(cuid())
-  listingId  String
-  listing    Listing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  claimantId String
-  claimant   User        @relation(fields: [claimantId], references: [id], onDelete: Cascade)
-  proof      String      @db.Text
-  status     ClaimStatus @default(PENDING)
-  decidedAt  DateTime?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+  id                        String      @id @default(cuid())
+  listingId                 String
+  listing                   Listing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  claimantId                String
+  claimant                  User        @relation(fields: [claimantId], references: [id], onDelete: Cascade)
+  proof                     String?     @db.Text
+  encryptedProof            Bytes?
+  proofEncryptionIv         Bytes?
+  proofEncryptionTag        Bytes?
+  proofEncryptionKeyVersion Int?
+  proofExpiresAt            DateTime?
+  proofErasedAt             DateTime?
+  status                    ClaimStatus @default(PENDING)
+  decidedAt                 DateTime?
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
 
   disclosure ClaimDisclosure?
 
@@ -243,6 +268,7 @@ model Claim {
   @@index([listingId])
   @@index([claimantId])
   @@index([status])
+  @@index([proofExpiresAt])
   @@map("claims")
 }
 
@@ -312,21 +338,55 @@ model ContactDisclosure {
 
 /// Moderation reports for suspicious, prohibited, or inappropriate listings.
 model Report {
-  id          String       @id @default(cuid())
-  listingId   String
-  listing     Listing      @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  reporterId  String
-  reporter    User         @relation(fields: [reporterId], references: [id], onDelete: Cascade)
-  reason      String
-  description String?      @db.Text
-  status      ReportStatus @default(PENDING)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id           String       @id @default(cuid())
+  listingId    String
+  listing      Listing      @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reporterId   String
+  reporter     User         @relation("SubmittedReports", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason       ReportReason
+  legacyReason String?      @db.Text
+  description  String?      @db.Text
+  status       ReportStatus @default(PENDING)
+  decidedAt    DateTime?
+  decidedById  String?
+  decidedBy    User?        @relation("DecidedReports", fields: [decidedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  moderationActions ModerationAction[]
 
   // Prevent duplicate reports from the same user for the same listing
   @@unique([listingId, reporterId])
   @@index([listingId])
   @@index([reporterId])
   @@index([status])
+  @@index([status, createdAt])
+  @@index([listingId, status])
+  @@index([decidedById])
   @@map("reports")
+}
+
+/// Append-only administrator moderation audit log.
+/// Protected by restrictive foreign keys and database triggers forbidding UPDATE/DELETE.
+model ModerationAction {
+  id                     String               @id @default(cuid())
+  actorId                String
+  actor                  User                 @relation("ModerationActor", fields: [actorId], references: [id], onDelete: Restrict)
+  reportId               String?
+  report                 Report?              @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  listingId              String
+  listing                Listing              @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  actionType             ModerationActionType
+  previousListingStatus  ListingStatus?
+  resultingListingStatus ListingStatus?
+  previousReportStatus   ReportStatus?
+  resultingReportStatus  ReportStatus?
+  reason                 String               @db.Text
+  createdAt              DateTime             @default(now())
+
+  @@index([listingId, createdAt])
+  @@index([reportId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([createdAt, id])
+  @@map("moderation_actions")
 }

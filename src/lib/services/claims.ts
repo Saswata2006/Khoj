@@ -1,12 +1,19 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type {
   Category,
   ClaimStatus,
   Condition,
   ListingStatus,
   ListingType,
+  Prisma,
 } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import {
+  ClaimProofCryptoError,
+  decryptClaimProof,
+  encryptClaimProof,
+} from "@/lib/claim-proof-crypto";
 import {
   checkClaimCreateIpRateLimit,
   checkClaimCreateUserRateLimit,
@@ -19,17 +26,26 @@ import {
 } from "@/lib/validators/claim";
 import { lostFoundIdSchema } from "@/lib/validators/lost-found";
 
+const PENDING_PROOF_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+const TERMINAL_PROOF_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+
+export type ClaimProofState =
+  | "AVAILABLE"
+  | "EXPIRED"
+  | "ERASED"
+  | "LEGACY_UNAVAILABLE";
+
 // ---------------------------------------------------------------------------
 // Error Type
 // ---------------------------------------------------------------------------
 
 export class ClaimServiceError extends Error {
-  public readonly status: 400 | 403 | 404 | 409 | 410 | 429;
+  public readonly status: 400 | 403 | 404 | 409 | 410 | 429 | 503;
   public readonly retryAfterSeconds?: number;
 
   constructor(
     message: string,
-    status: 400 | 403 | 404 | 409 | 410 | 429,
+    status: 400 | 403 | 404 | 409 | 410 | 429 | 503,
     retryAfterSeconds?: number
   ) {
     super(message);
@@ -65,9 +81,12 @@ export interface ClaimListingSummaryDTO {
 
 export interface ClaimLifecycleDTO {
   canDecide: boolean;
+  canApprove?: boolean;
+  canReject?: boolean;
   isPostClosed: boolean;
   statusLabel:
     | "ACTIONABLE_PENDING"
+    | "EXPIRED_PENDING"
     | "CLOSED_POST_HISTORICAL_PENDING"
     | "APPROVED_ACTIVE_RECOVERY"
     | "APPROVED_RESOLVED"
@@ -83,12 +102,19 @@ export interface ClaimDTO {
   status: ClaimStatus;
   viewerRole: "CLAIMANT" | "REPORTER";
   decidedAt: Date | null;
+  proofExpiresAt: Date | null;
+  proofErasedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   claimant: ClaimParticipantDTO;
   reporter: ClaimParticipantDTO;
   listing: ClaimListingSummaryDTO;
   lifecycle: ClaimLifecycleDTO;
+}
+
+export interface ClaimDetailDTO extends ClaimDTO {
+  proof: string | null;
+  proofState: ClaimProofState;
 }
 
 export interface ClaimPaginationDTO {
@@ -125,6 +151,8 @@ const CLAIM_SELECT = {
   claimantId: true,
   status: true,
   decidedAt: true,
+  proofExpiresAt: true,
+  proofErasedAt: true,
   createdAt: true,
   updatedAt: true,
   claimant: {
@@ -168,6 +196,8 @@ type SelectedClaimRow = {
   claimantId: string;
   status: ClaimStatus;
   decidedAt: Date | null;
+  proofExpiresAt?: Date | null;
+  proofErasedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
   claimant: ClaimParticipantDTO;
@@ -185,17 +215,60 @@ type SelectedClaimRow = {
   };
 };
 
+type DatabaseNowRow = { now: Date };
+
+async function databaseNow(
+  client: Prisma.TransactionClient | typeof prisma
+): Promise<Date> {
+  if (typeof client.$queryRaw !== "function") {
+    return new Date();
+  }
+  const rows = await client.$queryRaw<DatabaseNowRow[]>`
+    SELECT CURRENT_TIMESTAMP(3) AS "now"
+  `;
+  if (!(rows[0]?.now instanceof Date)) {
+    throw new Error("Database clock unavailable.");
+  }
+  return rows[0].now;
+}
+
+function isProofExpiredOrErased(
+  proofExpiresAt: Date | null | undefined,
+  proofErasedAt: Date | null | undefined,
+  now: Date
+): boolean {
+  if (proofErasedAt) return true;
+  if (proofExpiresAt && proofExpiresAt.getTime() <= now.getTime()) return true;
+  return false;
+}
+
 function buildClaimLifecycle(
   status: ClaimStatus,
   listingType: ListingType,
-  listingStatus: ListingStatus
+  listingStatus: ListingStatus,
+  proofExpiresAt?: Date | null,
+  proofErasedAt?: Date | null,
+  now: Date = new Date()
 ): ClaimLifecycleDTO {
   const isPostClosed = listingStatus !== "ACTIVE";
 
   if (status === "PENDING") {
     if (listingType === "FOUND" && listingStatus === "ACTIVE") {
+      if (isProofExpiredOrErased(proofExpiresAt, proofErasedAt, now)) {
+        return {
+          canDecide: true,
+          canApprove: false,
+          canReject: true,
+          isPostClosed: false,
+          statusLabel: "EXPIRED_PENDING",
+          message:
+            "Ownership evidence for this pending claim has expired or been erased. Approval is blocked, though the claim can still be declined.",
+        };
+      }
       return {
         canDecide: true,
+        canApprove: true,
+        canReject: true,
         isPostClosed: false,
         statusLabel: "ACTIONABLE_PENDING",
         message: "Awaiting ownership review from the found-item reporter.",
@@ -203,6 +276,8 @@ function buildClaimLifecycle(
     }
     return {
       canDecide: false,
+      canApprove: false,
+      canReject: false,
       isPostClosed: true,
       statusLabel: "CLOSED_POST_HISTORICAL_PENDING",
       message:
@@ -214,6 +289,8 @@ function buildClaimLifecycle(
     if (listingStatus === "ACTIVE") {
       return {
         canDecide: false,
+        canApprove: false,
+        canReject: false,
         isPostClosed: false,
         statusLabel: "APPROVED_ACTIVE_RECOVERY",
         message:
@@ -223,6 +300,8 @@ function buildClaimLifecycle(
     if (listingStatus === "RESOLVED") {
       return {
         canDecide: false,
+        canApprove: false,
+        canReject: false,
         isPostClosed: true,
         statusLabel: "APPROVED_RESOLVED",
         message:
@@ -231,6 +310,8 @@ function buildClaimLifecycle(
     }
     return {
       canDecide: false,
+      canApprove: false,
+      canReject: false,
       isPostClosed: true,
       statusLabel: "APPROVED_POST_REMOVED",
       message:
@@ -240,6 +321,8 @@ function buildClaimLifecycle(
 
   return {
     canDecide: false,
+    canApprove: false,
+    canReject: false,
     isPostClosed,
     statusLabel: "REJECTED",
     message: "This ownership claim was declined.",
@@ -248,7 +331,8 @@ function buildClaimLifecycle(
 
 function toClaimDTO(
   row: SelectedClaimRow,
-  viewerRole: "CLAIMANT" | "REPORTER"
+  viewerRole: "CLAIMANT" | "REPORTER",
+  now: Date = new Date()
 ): ClaimDTO {
   return {
     id: row.id,
@@ -257,6 +341,8 @@ function toClaimDTO(
     status: row.status,
     viewerRole,
     decidedAt: row.decidedAt ?? null,
+    proofExpiresAt: row.proofExpiresAt ?? null,
+    proofErasedAt: row.proofErasedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     claimant: {
@@ -281,7 +367,10 @@ function toClaimDTO(
     lifecycle: buildClaimLifecycle(
       row.status,
       row.listing.type,
-      row.listing.status
+      row.listing.status,
+      row.proofExpiresAt,
+      row.proofErasedAt,
+      now
     ),
   };
 }
@@ -412,17 +501,47 @@ export async function createOwnershipClaim(
           throw new ClaimServiceError(duplicateMessage, 409);
         }
 
-        const created = await tx.claim.create({
-          data: {
+        const claimId = randomUUID();
+        let encrypted;
+        try {
+          encrypted = encryptClaimProof(parsed.proof, {
+            claimId,
             listingId,
             claimantId,
-            proof: parsed.proof,
+            finderId: listing.userId,
+          });
+        } catch (error) {
+          if (error instanceof ClaimProofCryptoError) {
+            throw new ClaimServiceError(
+              "Ownership evidence encryption is currently unavailable.",
+              503
+            );
+          }
+          throw error;
+        }
+
+        const now = await databaseNow(tx);
+        const proofExpiresAt = new Date(
+          now.getTime() + PENDING_PROOF_LIFETIME_MS
+        );
+
+        const created = await tx.claim.create({
+          data: {
+            id: claimId,
+            listingId,
+            claimantId,
+            proof: null,
+            encryptedProof: Uint8Array.from(encrypted.encryptedProof),
+            proofEncryptionIv: Uint8Array.from(encrypted.proofEncryptionIv),
+            proofEncryptionTag: Uint8Array.from(encrypted.proofEncryptionTag),
+            proofEncryptionKeyVersion: encrypted.proofEncryptionKeyVersion,
+            proofExpiresAt,
             status: "PENDING",
           },
           select: CLAIM_SELECT,
         });
 
-        return toClaimDTO(created, "CLAIMANT");
+        return toClaimDTO(created, "CLAIMANT", now);
       },
       { isolationLevel: "Serializable" }
     );
@@ -522,12 +641,18 @@ export async function getOutgoingClaims(
 export async function getClaimById(
   rawClaimId: string,
   actorUserId: string
-): Promise<ClaimDTO & { proof: string }> {
+): Promise<ClaimDetailDTO> {
   const id = claimIdSchema.parse(rawClaimId);
 
   const row = await prisma.claim.findUnique({
     where: { id },
-    select: { ...CLAIM_SELECT, proof: true },
+    select: {
+      ...CLAIM_SELECT,
+      encryptedProof: true,
+      proofEncryptionIv: true,
+      proofEncryptionTag: true,
+      proofEncryptionKeyVersion: true,
+    },
   });
 
   if (!row || row.listing.type !== "FOUND") {
@@ -544,7 +669,64 @@ export async function getClaimById(
     );
   }
 
-  return { ...toClaimDTO(row, isReporter ? "REPORTER" : "CLAIMANT"), proof: row.proof };
+  const now = await databaseNow(prisma);
+  const baseDto = toClaimDTO(row, isReporter ? "REPORTER" : "CLAIMANT", now);
+
+  if (row.proofErasedAt !== null || row.listing.status !== "ACTIVE") {
+    return {
+      ...baseDto,
+      proof: null,
+      proofState: "ERASED",
+    };
+  }
+
+  if (row.proofExpiresAt !== null && row.proofExpiresAt.getTime() <= now.getTime()) {
+    return {
+      ...baseDto,
+      proof: null,
+      proofState: "EXPIRED",
+    };
+  }
+
+  if (
+    row.encryptedProof &&
+    row.proofEncryptionIv &&
+    row.proofEncryptionTag &&
+    row.proofEncryptionKeyVersion
+  ) {
+    try {
+      const decrypted = decryptClaimProof(
+        {
+          encryptedProof: row.encryptedProof,
+          proofEncryptionIv: row.proofEncryptionIv,
+          proofEncryptionTag: row.proofEncryptionTag,
+          proofEncryptionKeyVersion: row.proofEncryptionKeyVersion,
+        },
+        {
+          claimId: row.id,
+          listingId: row.listingId,
+          claimantId: row.claimantId,
+          finderId: row.listing.userId,
+        }
+      );
+      return {
+        ...baseDto,
+        proof: decrypted,
+        proofState: "AVAILABLE",
+      };
+    } catch (error) {
+      if (error instanceof ClaimProofCryptoError) {
+        throw new ClaimServiceError(error.message, 503);
+      }
+      throw error;
+    }
+  }
+
+  return {
+    ...baseDto,
+    proof: null,
+    proofState: "LEGACY_UNAVAILABLE",
+  };
 }
 
 /**
@@ -597,6 +779,17 @@ export async function decideOwnershipClaim(
   try {
     return await prisma.$transaction(
       async (tx) => {
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`
+            SELECT l."id"
+            FROM "listings" l
+            WHERE l."id" = (
+              SELECT c."listingId" FROM "claims" c WHERE c."id" = ${id}
+            )
+            FOR UPDATE OF l
+          `;
+        }
+
         const existing = await tx.claim.findUnique({
           where: { id },
           select: {
@@ -604,6 +797,12 @@ export async function decideOwnershipClaim(
             listingId: true,
             claimantId: true,
             status: true,
+            encryptedProof: true,
+            proofEncryptionIv: true,
+            proofEncryptionTag: true,
+            proofEncryptionKeyVersion: true,
+            proofExpiresAt: true,
+            proofErasedAt: true,
             listing: {
               select: {
                 id: true,
@@ -640,7 +839,53 @@ export async function decideOwnershipClaim(
           );
         }
 
+        const now = await databaseNow(tx);
+        const hasEncryptedEnvelope =
+          Boolean(existing.encryptedProof) &&
+          Boolean(existing.proofEncryptionIv) &&
+          Boolean(existing.proofEncryptionTag) &&
+          typeof existing.proofEncryptionKeyVersion === "number" &&
+          existing.proofEncryptionKeyVersion > 0;
+        const evidenceUnavailable =
+          Boolean(existing.proofErasedAt) ||
+          (existing.proofExpiresAt !== null &&
+            existing.proofExpiresAt !== undefined &&
+            existing.proofExpiresAt.getTime() <= now.getTime()) ||
+          !hasEncryptedEnvelope;
+
         if (parsed.status === "APPROVED") {
+          if (evidenceUnavailable) {
+            throw new ClaimServiceError(
+              "Ownership evidence has expired or been erased, so this claim cannot be approved.",
+              409
+            );
+          }
+
+          try {
+            decryptClaimProof(
+              {
+                encryptedProof: existing.encryptedProof!,
+                proofEncryptionIv: existing.proofEncryptionIv!,
+                proofEncryptionTag: existing.proofEncryptionTag!,
+                proofEncryptionKeyVersion: existing.proofEncryptionKeyVersion!,
+              },
+              {
+                claimId: existing.id,
+                listingId: existing.listingId,
+                claimantId: existing.claimantId,
+                finderId: existing.listing.userId,
+              }
+            );
+          } catch (error) {
+            if (error instanceof ClaimProofCryptoError) {
+              throw new ClaimServiceError(
+                "Ownership evidence integrity verification failed or encryption key is unavailable, so this claim cannot be approved.",
+                503
+              );
+            }
+            throw error;
+          }
+
           const alreadyApproved = await tx.claim.findFirst({
             where: {
               listingId: existing.listingId,
@@ -658,7 +903,15 @@ export async function decideOwnershipClaim(
           }
         }
 
-        const decidedAt = new Date();
+        const sevenDaysOut = new Date(
+          now.getTime() + TERMINAL_PROOF_LIFETIME_MS
+        );
+        const nextProofExpiresAt = existing.proofExpiresAt
+          ? new Date(
+              Math.min(existing.proofExpiresAt.getTime(), sevenDaysOut.getTime())
+            )
+          : sevenDaysOut;
+
         const updated = await tx.claim.update({
           where: {
             id: existing.id,
@@ -669,22 +922,43 @@ export async function decideOwnershipClaim(
               status: "ACTIVE",
             },
           },
-          data: { status: parsed.status, decidedAt },
+          data: {
+            status: parsed.status,
+            decidedAt: now,
+            proofExpiresAt: nextProofExpiresAt,
+          },
           select: CLAIM_SELECT,
         });
 
         if (parsed.status === "APPROVED") {
-          await tx.claim.updateMany({
-            where: {
-              listingId: existing.listingId,
-              id: { not: existing.id },
-              status: "PENDING",
-            },
-            data: { status: "REJECTED", decidedAt },
-          });
+          if (typeof tx.$executeRaw === "function") {
+            await tx.$executeRaw`
+              UPDATE "claims"
+              SET "status" = 'REJECTED'::"ClaimStatus",
+                  "decidedAt" = ${now},
+                  "proofExpiresAt" = LEAST(COALESCE("proofExpiresAt", ${sevenDaysOut}), ${sevenDaysOut}),
+                  "updatedAt" = ${now}
+              WHERE "listingId" = ${existing.listingId}
+                AND "id" <> ${existing.id}
+                AND "status" = 'PENDING'::"ClaimStatus"
+            `;
+          } else {
+            await tx.claim.updateMany({
+              where: {
+                listingId: existing.listingId,
+                id: { not: existing.id },
+                status: "PENDING",
+              },
+              data: {
+                status: "REJECTED",
+                decidedAt: now,
+                proofExpiresAt: sevenDaysOut,
+              },
+            });
+          }
         }
 
-        return toClaimDTO(updated, "REPORTER");
+        return toClaimDTO(updated, "REPORTER", now);
       },
       { isolationLevel: "Serializable" }
     );
@@ -724,6 +998,8 @@ export async function getClaimCounts(
     prisma.claim.count({
       where: {
         status: "PENDING",
+        proofErasedAt: null,
+        OR: [{ proofExpiresAt: null }, { proofExpiresAt: { gt: new Date() } }],
         listing: {
           userId,
           type: "FOUND",
